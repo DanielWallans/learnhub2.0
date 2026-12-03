@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Layers, Play, Plus } from 'lucide-react';
+import { Layers, Play, Plus, Sparkles } from 'lucide-react';
 import { addDoc, collection, db, deleteDoc, doc, setDoc, updateDoc } from '@/lib/db';
 import { COL } from '@/lib/collections';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/primitives';
 import { QuickDelete } from '@/components/ui/quick-delete';
 import { useFeedback } from '@/components/ui/feedback';
 import { Revisao } from '@/features/faculdade/components/Revisao';
+import { FlashcardsIADialog } from '@/features/faculdade/components/IA';
 import { dataCurta } from '@/features/faculdade/lib/constants';
 import { paraRevisar } from '@/features/faculdade/lib/estudo';
 
@@ -42,12 +43,38 @@ function CamposCartao({ value, onChange, onEnviar, autoFocus }) {
 }
 
 // Cartões de uma matéria: criar, editar, excluir e revisar os que estão para hoje
-export function Flashcards({ materia, cartoes, uid }) {
+export function Flashcards({ materia, cartoes, anotacoes = [], uid }) {
   const { toast } = useFeedback();
   const [novo, setNovo] = useState(NOVO);
   const [criando, setCriando] = useState(false);
   const [editando, setEditando] = useState(null);
   const [revisando, setRevisando] = useState(null);
+  const [gerarIA, setGerarIA] = useState(false);
+
+  // Cartões vindos da resposta da IA (todos novos, entram na revisão de hoje)
+  const importarIA = async (lista) => {
+    const agora = Date.now();
+    try {
+      await Promise.all(
+        lista.map((c, i) =>
+          addDoc(collection(db, COL.flashcards), {
+            materiaId: materia.id,
+            frente: c.frente,
+            verso: c.verso,
+            intervalo: 0,
+            facilidade: 2.5,
+            proximaRevisao: '',
+            userId: uid,
+            createdAt: agora + i,
+          }),
+        ),
+      );
+      toast({ title: `${lista.length} ${lista.length === 1 ? 'cartão criado' : 'cartões criados'}`, tone: 'success' });
+    } catch {
+      toast({ title: 'Não foi possível criar todos os cartões', tone: 'error' });
+    }
+  };
+  const dialogoIA = <FlashcardsIADialog open={gerarIA} onClose={() => setGerarIA(false)} materia={materia} anotacoes={anotacoes} onImportar={importarIA} />;
   const paraHoje = cartoes.filter((c) => paraRevisar(c));
 
   const adicionar = async () => {
@@ -119,16 +146,24 @@ export function Flashcards({ materia, cartoes, uid }) {
     return criando ? (
       <div className="max-w-3xl">{formNovo}</div>
     ) : (
-      <EmptyState
-        icon={Layers}
-        title="Nenhum flashcard"
-        description="Crie cartões com pergunta e resposta. A revisão espaçada traz cada um de volta no dia certo, conforme você acerta ou erra."
-        action={
-          <Button onClick={() => setCriando(true)}>
-            <Plus /> Criar o primeiro cartão
-          </Button>
-        }
-      />
+      <>
+        <EmptyState
+          icon={Layers}
+          title="Nenhum flashcard"
+          description="Crie cartões com pergunta e resposta, ou peça para a IA que você usa gerar a partir das suas anotações. A revisão espaçada traz cada um de volta no dia certo."
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button onClick={() => setCriando(true)}>
+                <Plus /> Criar o primeiro cartão
+              </Button>
+              <Button variant="outline" onClick={() => setGerarIA(true)}>
+                <Sparkles /> Gerar com IA
+              </Button>
+            </div>
+          }
+        />
+        {dialogoIA}
+      </>
     );
   }
 
@@ -143,10 +178,16 @@ export function Flashcards({ materia, cartoes, uid }) {
             {cartoes.length} {cartoes.length === 1 ? 'cartão' : 'cartões'} nesta matéria
           </p>
         </div>
-        <Button onClick={() => setRevisando(paraHoje)} disabled={!paraHoje.length}>
-          <Play /> Revisar agora
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setGerarIA(true)}>
+            <Sparkles /> Gerar com IA
+          </Button>
+          <Button onClick={() => setRevisando(paraHoje)} disabled={!paraHoje.length}>
+            <Play /> Revisar agora
+          </Button>
+        </div>
       </div>
+      {dialogoIA}
 
       <div className="mt-6">{formNovo}</div>
 

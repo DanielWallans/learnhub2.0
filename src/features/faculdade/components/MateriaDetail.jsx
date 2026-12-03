@@ -244,7 +244,7 @@ export function MateriaDetail({
 
       {secao === 'flashcards' ? (
         <div className="mt-8">
-          <Flashcards materia={materia} cartoes={flashcards} uid={uid} />
+          <Flashcards materia={materia} cartoes={flashcards} anotacoes={anotacoes} uid={uid} />
         </div>
       ) : secao === 'caderno' ? (
         <div className="mt-8">
