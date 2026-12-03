@@ -56,9 +56,12 @@ export const MATERIA_VAZIA = {
   horarios: [],
   mediaAprovacao: '',
   formulaMedia: '',
+  modoMedia: 'ponderada', // só do formulário: 'formula' quando há fórmula própria
   limiteFaltas: '',
   arquivada: false,
 };
+
+export const FALTA_VAZIA = { data: '', quantidade: '', observacao: '' };
 
 export const HORARIO_VAZIO = { diaSemana: '', inicio: '', fim: '', local: '' };
 

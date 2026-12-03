@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AnimatePresence, LayoutGroup } from 'motion/react';
-import { AlertCircle, BookMarked, CalendarClock, CalendarRange, GraduationCap, LayoutGrid, Plus } from 'lucide-react';
+import { AlertCircle, Bell, BookMarked, CalendarClock, CalendarRange, GraduationCap, LayoutGrid, Plus, Sigma, Timer } from 'lucide-react';
 import { addDoc, collection, deleteDoc, doc, setDoc, updateDoc } from '@/lib/db';
 import { db } from '@/lib/db';
 import { COL } from '@/lib/collections';
@@ -10,7 +10,7 @@ import { useStudent } from '@/context/StudentContext';
 import { ModuleFrame } from '@/components/layout/ModuleFrame';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { Select } from '@/components/ui/field';
+import { Field, Input, Select, TextField } from '@/components/ui/field';
 import { EmptyState, Segmented, StatRow } from '@/components/ui/primitives';
 import { Spinner } from '@/components/ui/spinner';
 import { useFeedback } from '@/components/ui/feedback';
@@ -23,23 +23,34 @@ import { Grade } from '@/features/faculdade/components/Grade';
 import { useColecao } from '@/features/faculdade/lib/useColecao';
 import {
   AVALIACAO_VAZIA,
+  FALTA_VAZIA,
   MATERIA_VAZIA,
   STATUS_AVALIACAO,
   aulasDaSemana,
   contagemRegressiva,
   diasAte,
+  hojeIso,
   horarioValido,
   numeroOuNulo,
   ordenarAvaliacoes,
   semestresDe,
 } from '@/features/faculdade/lib/constants';
 import { removerDepois } from '@/features/faculdade/lib/anexos';
+import { calcularMedia, erroDaFormula, fmt, resumoFaltas } from '@/features/faculdade/lib/notas';
+import { Boletim } from '@/features/faculdade/components/Boletim';
+import { Lembretes } from '@/features/faculdade/components/Lembretes';
+import { LembreteForm } from '@/features/faculdade/components/LembreteForm';
+import { Estudo } from '@/features/faculdade/components/Estudo';
+import { LEMBRETE_VAZIO, dataDe, horaDe, juntarDataHora, lembreteNosProximos, quandoLembrete } from '@/features/faculdade/lib/lembretes';
 import FaculdadeImg from '@/assets/modules/faculdade.jpg';
 
 const ABAS = [
   { value: 'materias', label: 'Matérias', icon: BookMarked },
   { value: 'grade', label: 'Grade', icon: LayoutGrid },
   { value: 'avaliacoes', label: 'Avaliações', icon: CalendarClock },
+  { value: 'boletim', label: 'Boletim', icon: Sigma },
+  { value: 'lembretes', label: 'Lembretes', icon: Bell },
+  { value: 'estudo', label: 'Estudo', icon: Timer },
 ];
 
 // Relógio que avança a cada minuto (destaque da aula atual e contagens)
@@ -59,11 +70,22 @@ export default function FaculdadePage() {
   const materiasCol = useColecao(COL.materias, user?.uid);
   const avaliacoesCol = useColecao(COL.avaliacoes, user?.uid);
   const anotacoesCol = useColecao(COL.anotacoes, user?.uid);
+  const faltasCol = useColecao(COL.faltas, user?.uid);
+  const lembretesCol = useColecao(COL.lembretes, user?.uid);
+  const flashcardsCol = useColecao(COL.flashcards, user?.uid);
+  const sessoesCol = useColecao(COL.sessoesEstudo, user?.uid);
   const anotacoes = anotacoesCol.itens;
+  const faltas = faltasCol.itens;
+  const lembretes = lembretesCol.itens;
+  const flashcards = flashcardsCol.itens;
+  const sessoes = sessoesCol.itens;
   const materias = materiasCol.itens;
   const avaliacoes = avaliacoesCol.itens;
-  const carregando = materiasCol.carregando || avaliacoesCol.carregando || anotacoesCol.carregando;
-  const erro = materiasCol.erro || avaliacoesCol.erro || anotacoesCol.erro;
+  const colecoes = [materiasCol, avaliacoesCol, anotacoesCol, faltasCol, lembretesCol, flashcardsCol, sessoesCol];
+  const carregando = colecoes.some((c) => c.carregando);
+  const erro = colecoes.find((c) => c.erro)?.erro;
+  const [dialogoFalta, setDialogoFalta] = useState(null); // { materia, dados }
+  const [dialogoLembrete, setDialogoLembrete] = useState(null); // { modo, dados }
 
   const [semestre, setSemestre] = useState('todos');
   const [verArquivadas, setVerArquivadas] = useState(false);
@@ -77,7 +99,7 @@ export default function FaculdadePage() {
   const aba = ABAS.some((a) => a.value === params.get('aba')) ? params.get('aba') : 'materias';
   const abertaId = params.get('materia');
   const notaId = params.get('nota');
-  const secao = notaId || params.get('secao') === 'caderno' ? 'caderno' : 'geral';
+  const secao = notaId ? 'caderno' : ['caderno', 'flashcards'].includes(params.get('secao')) ? params.get('secao') : 'geral';
   const setParam = (chave, valor, replace = false) => {
     const p = new URLSearchParams(params);
     if (valor) p.set(chave, valor);
@@ -95,12 +117,14 @@ export default function FaculdadePage() {
   const mudarSecao = (s) => {
     const p = new URLSearchParams(params);
     p.delete('nota');
-    if (s === 'caderno') p.set('secao', s);
+    if (s !== 'geral') p.set('secao', s);
     else p.delete('secao');
     setParams(p, { replace: true });
   };
 
   const materiaPorId = useMemo(() => Object.fromEntries(materias.map((m) => [m.id, m])), [materias]);
+  const avaliacaoPorId = useMemo(() => Object.fromEntries(avaliacoes.map((a) => [a.id, a])), [avaliacoes]);
+  const lembretesSemana = lembretes.filter((l) => lembreteNosProximos(l, 7));
   const aberta = abertaId ? materiaPorId[abertaId] || null : null;
   const ativas = materias.filter((m) => !m.arquivada);
   const semestres = semestresDe(materias);
@@ -127,7 +151,14 @@ export default function FaculdadePage() {
 
   /* ---------- Matérias ---------- */
 
-  const novaMateria = () => setDialogoMateria({ modo: 'novo', dados: { ...MATERIA_VAZIA, semestre: semestre !== 'todos' ? semestre : '' } });
+  const novaMateria = () =>
+    setDialogoMateria({
+      modo: 'novo',
+      dados: {
+        ...MATERIA_VAZIA,
+        semestre: semestre !== 'todos' ? semestre : '',
+      },
+    });
   const editarMateria = (m) =>
     setDialogoMateria({
       modo: 'editar',
@@ -137,7 +168,12 @@ export default function FaculdadePage() {
         creditos: m.creditos ?? '',
         mediaAprovacao: m.mediaAprovacao ?? '',
         limiteFaltas: m.limiteFaltas ?? '',
-        horarios: (m.horarios || []).map((h) => ({ ...h, diaSemana: String(h.diaSemana) })),
+        formulaMedia: m.formulaMedia || '',
+        modoMedia: m.formulaMedia ? 'formula' : 'ponderada',
+        horarios: (m.horarios || []).map((h) => ({
+          ...h,
+          diaSemana: String(h.diaSemana),
+        })),
       },
     });
 
@@ -148,7 +184,16 @@ export default function FaculdadePage() {
     if (!nome) return;
     const horarios = dados.horarios || [];
     if (horarios.some((h) => !horarioValido(h))) {
-      setDialogoMateria((d) => ({ ...d, erro: 'Confira os horários: cada um precisa de dia, início e fim, com o fim depois do início.' }));
+      setDialogoMateria((d) => ({
+        ...d,
+        erro: 'Confira os horários: cada um precisa de dia, início e fim, com o fim depois do início.',
+      }));
+      return;
+    }
+    const formula = dados.modoMedia === 'formula' ? (dados.formulaMedia || '').trim() : '';
+    const erroF = formula ? erroDaFormula(formula) : null;
+    if (erroF) {
+      setDialogoMateria((d) => ({ ...d, erro: `Fórmula da média: ${erroF}.` }));
       return;
     }
     const campos = {
@@ -159,13 +204,23 @@ export default function FaculdadePage() {
       semestre: dados.semestre.trim(),
       creditos: numeroOuNulo(dados.creditos),
       mediaAprovacao: numeroOuNulo(dados.mediaAprovacao),
-      formulaMedia: dados.formulaMedia || '',
+      formulaMedia: formula,
       limiteFaltas: numeroOuNulo(dados.limiteFaltas),
-      horarios: horarios.map((h) => ({ diaSemana: Number(h.diaSemana), inicio: h.inicio, fim: h.fim, local: (h.local || '').trim() })),
+      horarios: horarios.map((h) => ({
+        diaSemana: Number(h.diaSemana),
+        inicio: h.inicio,
+        fim: h.fim,
+        local: (h.local || '').trim(),
+      })),
     };
     try {
       if (modo === 'novo') {
-        const ref = await addDoc(collection(db, COL.materias), { ...campos, arquivada: false, userId: user.uid, createdAt: Date.now() });
+        const ref = await addDoc(collection(db, COL.materias), {
+          ...campos,
+          arquivada: false,
+          userId: user.uid,
+          createdAt: Date.now(),
+        });
         toast({ title: 'Matéria criada', description: nome, tone: 'success' });
         setParam('materia', ref.id);
       } else {
@@ -184,7 +239,13 @@ export default function FaculdadePage() {
       toast({
         title: m.arquivada ? 'Matéria de volta às ativas' : 'Matéria arquivada',
         description: m.nome,
-        action: { label: 'Desfazer', onClick: () => updateDoc(doc(db, COL.materias, m.id), { arquivada: !!m.arquivada }) },
+        action: {
+          label: 'Desfazer',
+          onClick: () =>
+            updateDoc(doc(db, COL.materias, m.id), {
+              arquivada: !!m.arquivada,
+            }),
+        },
       });
     } catch {
       toast({ title: 'Não foi possível salvar', tone: 'error' });
@@ -194,11 +255,22 @@ export default function FaculdadePage() {
   const excluirMateria = async (m) => {
     const dela = avaliacoes.filter((a) => a.materiaId === m.id);
     const notas = anotacoes.filter((n) => n.materiaId === m.id);
-    const partes = [dela.length && `${dela.length} ${dela.length === 1 ? 'avaliação' : 'avaliações'}`, notas.length && `${notas.length} ${notas.length === 1 ? 'anotação' : 'anotações'}`].filter(Boolean);
+    const suasFaltas = faltas.filter((f) => f.materiaId === m.id);
+    // Faltas, cartões e lembretes da matéria vão junto (e voltam no Desfazer)
+    const extras = [
+      ...suasFaltas.map((x) => [COL.faltas, x]),
+      ...flashcards.filter((x) => x.materiaId === m.id).map((x) => [COL.flashcards, x]),
+      ...lembretes.filter((x) => x.materiaId === m.id).map((x) => [COL.lembretes, x]),
+    ];
+    const partes = [
+      dela.length && `${dela.length} ${dela.length === 1 ? 'avaliação' : 'avaliações'}`,
+      notas.length && `${notas.length} ${notas.length === 1 ? 'anotação' : 'anotações'}`,
+      extras.length && `${extras.length} ${extras.length === 1 ? 'registro' : 'registros'} de faltas, flashcards e lembretes`,
+    ].filter(Boolean);
     const ok = await confirm({
       title: `Excluir "${m.nome}"?`,
       description: partes.length
-        ? `Também serão excluídas: ${partes.join(' e ')} desta matéria. Se quiser só tirar da lista, use Arquivar.`
+        ? `Também serão excluídos desta matéria: ${partes.join(', ')}. Se quiser só tirar da lista, use Arquivar.`
         : 'Se quiser só tirar da lista, use Arquivar.',
       confirmLabel: 'Excluir',
       destructive: true,
@@ -210,6 +282,7 @@ export default function FaculdadePage() {
         deleteDoc(doc(db, COL.materias, id)),
         ...dela.map((a) => deleteDoc(doc(db, COL.avaliacoes, a.id))),
         ...notas.map((n) => deleteDoc(doc(db, COL.anotacoes, n.id))),
+        ...extras.map(([col, x]) => deleteDoc(doc(db, col, x.id))),
       ]);
       const cancelar = removerDepois(notas.flatMap((n) => (n.anexos || []).map((a) => a.caminho)));
       setParams(new URLSearchParams(), { replace: false });
@@ -225,8 +298,55 @@ export default function FaculdadePage() {
               setDoc(doc(db, COL.materias, id), dados),
               ...dela.map(({ id: aid, ...ad }) => setDoc(doc(db, COL.avaliacoes, aid), ad)),
               ...notas.map(({ id: nid, ...nd }) => setDoc(doc(db, COL.anotacoes, nid), nd)),
+              ...extras.map(([col, { id: xid, ...xd }]) => setDoc(doc(db, col, xid), xd)),
             ]);
           },
+        },
+      });
+    } catch {
+      toast({ title: 'Não foi possível excluir', tone: 'error' });
+    }
+  };
+
+  /* ---------- Faltas ---------- */
+
+  const registrarFalta = (m) => setDialogoFalta({ materia: m, dados: { ...FALTA_VAZIA, data: hojeIso() } });
+
+  const salvarFalta = async (e) => {
+    e.preventDefault();
+    const { materia, dados } = dialogoFalta;
+    const quantidade = numeroOuNulo(dados.quantidade) ?? 1;
+    if (quantidade <= 0) return;
+    try {
+      await addDoc(collection(db, COL.faltas), {
+        materiaId: materia.id,
+        data: dados.data,
+        quantidade,
+        observacao: dados.observacao.trim(),
+        userId: user.uid,
+        createdAt: Date.now(),
+      });
+      setDialogoFalta(null);
+      const r = resumoFaltas(materia, [...faltas.filter((f) => f.materiaId === materia.id), { quantidade }]);
+      toast({
+        title: 'Falta registrada',
+        description: r.limite !== null ? `${materia.nome}: ${fmt(r.usadas, 1)} de ${fmt(r.limite, 1)}` : materia.nome,
+        tone: r.alerta ? 'info' : 'success',
+      });
+    } catch {
+      toast({ title: 'Não foi possível salvar', tone: 'error' });
+    }
+  };
+
+  const excluirFalta = async (f) => {
+    const { id, ...dados } = f;
+    try {
+      await deleteDoc(doc(db, COL.faltas, id));
+      toast({
+        title: 'Falta excluída',
+        action: {
+          label: 'Desfazer',
+          onClick: () => setDoc(doc(db, COL.faltas, id), dados),
         },
       });
     } catch {
@@ -238,12 +358,21 @@ export default function FaculdadePage() {
 
   const novaAvaliacao = (materiaId = '') => {
     const id = materiaId || (filtroMateria !== 'todas' ? filtroMateria : ativas.length === 1 ? ativas[0].id : '');
-    setDialogoAvaliacao({ modo: 'novo', dados: { ...AVALIACAO_VAZIA, materiaId: id } });
+    setDialogoAvaliacao({
+      modo: 'novo',
+      dados: { ...AVALIACAO_VAZIA, materiaId: id },
+    });
   };
   const editarAvaliacao = (a) =>
     setDialogoAvaliacao({
       modo: 'editar',
-      dados: { ...AVALIACAO_VAZIA, ...a, peso: a.peso ?? '', nota: a.nota ?? '', notaMaxima: a.notaMaxima ?? '' },
+      dados: {
+        ...AVALIACAO_VAZIA,
+        ...a,
+        peso: a.peso ?? '',
+        nota: a.nota ?? '',
+        notaMaxima: a.notaMaxima ?? '',
+      },
     });
 
   const salvarAvaliacao = async (e) => {
@@ -265,8 +394,31 @@ export default function FaculdadePage() {
     };
     try {
       if (modo === 'novo') {
-        await addDoc(collection(db, COL.avaliacoes), { ...campos, userId: user.uid, createdAt: Date.now() });
-        toast({ title: 'Avaliação criada', description: campos.data ? `${titulo} · ${contagemRegressiva(campos.data)}` : titulo, tone: 'success' });
+        const ref = await addDoc(collection(db, COL.avaliacoes), {
+          ...campos,
+          userId: user.uid,
+          createdAt: Date.now(),
+        });
+        // Atalho opcional: só cria o lembrete se o estudante marcou
+        const dias = numeroOuNulo(dados.lembrarDias);
+        const comLembrete = dados.lembrar && campos.data && dias !== null;
+        if (comLembrete) {
+          await addDoc(collection(db, COL.lembretes), {
+            titulo,
+            dataHora: juntarDataHora(campos.data, campos.hora),
+            materiaId: campos.materiaId,
+            avaliacaoId: ref.id,
+            antecedencias: [dias],
+            concluido: false,
+            userId: user.uid,
+            createdAt: Date.now(),
+          });
+        }
+        toast({
+          title: comLembrete ? 'Avaliação e lembrete criados' : 'Avaliação criada',
+          description: campos.data ? `${titulo} · ${contagemRegressiva(campos.data)}` : titulo,
+          tone: 'success',
+        });
       } else {
         await updateDoc(doc(db, COL.avaliacoes, dados.id), campos);
         toast({ title: 'Avaliação atualizada', tone: 'success' });
@@ -274,6 +426,54 @@ export default function FaculdadePage() {
       setDialogoAvaliacao(null);
     } catch {
       toast({ title: 'Não foi possível salvar', tone: 'error' });
+    }
+  };
+
+  /* ---------- Lembretes ---------- */
+
+  const novoLembrete = () => setDialogoLembrete({ modo: 'novo', dados: { ...LEMBRETE_VAZIO, materiaId: aberta?.id || '' } });
+  const editarLembrete = (l) =>
+    setDialogoLembrete({
+      modo: 'editar',
+      dados: { ...LEMBRETE_VAZIO, ...l, data: dataDe(l), hora: horaDe(l), materiaId: l.materiaId || '', avaliacaoId: l.avaliacaoId || '' },
+    });
+
+  const salvarLembrete = async (e) => {
+    e.preventDefault();
+    const { modo, dados } = dialogoLembrete;
+    const titulo = dados.titulo.trim();
+    if (!titulo || !dados.data) return;
+    const campos = {
+      titulo,
+      dataHora: juntarDataHora(dados.data, dados.hora),
+      materiaId: dados.materiaId || '',
+      avaliacaoId: dados.avaliacaoId || '',
+      antecedencias: dados.antecedencias || [],
+    };
+    try {
+      if (modo === 'novo') {
+        await addDoc(collection(db, COL.lembretes), { ...campos, concluido: false, userId: user.uid, createdAt: Date.now() });
+        toast({ title: 'Lembrete criado', description: `${titulo} · ${quandoLembrete(campos)}`, tone: 'success' });
+      } else {
+        await updateDoc(doc(db, COL.lembretes, dados.id), campos);
+        toast({ title: 'Lembrete atualizado', tone: 'success' });
+      }
+      setDialogoLembrete(null);
+    } catch {
+      toast({ title: 'Não foi possível salvar', tone: 'error' });
+    }
+  };
+
+  const alternarLembrete = (l) =>
+    updateDoc(doc(db, COL.lembretes, l.id), { concluido: !l.concluido }).catch(() => toast({ title: 'Não foi possível salvar', tone: 'error' }));
+
+  const excluirLembrete = async (l) => {
+    const { id, ...dados } = l;
+    try {
+      await deleteDoc(doc(db, COL.lembretes, id));
+      toast({ title: 'Lembrete excluído', description: l.titulo, action: { label: 'Desfazer', onClick: () => setDoc(doc(db, COL.lembretes, id), dados) } });
+    } catch {
+      toast({ title: 'Não foi possível excluir', tone: 'error' });
     }
   };
 
@@ -286,7 +486,14 @@ export default function FaculdadePage() {
     const { id, ...dados } = a;
     try {
       await deleteDoc(doc(db, COL.avaliacoes, id));
-      toast({ title: 'Avaliação excluída', description: a.titulo, action: { label: 'Desfazer', onClick: () => setDoc(doc(db, COL.avaliacoes, id), dados) } });
+      toast({
+        title: 'Avaliação excluída',
+        description: a.titulo,
+        action: {
+          label: 'Desfazer',
+          onClick: () => setDoc(doc(db, COL.avaliacoes, id), dados),
+        },
+      });
     } catch {
       toast({ title: 'Não foi possível excluir', tone: 'error' });
     }
@@ -297,9 +504,23 @@ export default function FaculdadePage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  // Quanto falta tirar em cada avaliação sem nota, pela regra da matéria dela
+  const precisaPorAvaliacao = useMemo(() => {
+    const mapa = {};
+    materias.forEach((m) => {
+      const c = calcularMedia(
+        m,
+        avaliacoes.filter((a) => a.materiaId === m.id),
+      );
+      if (c.precisa !== null && !c.erro) c.pendentes.forEach((a) => (mapa[a.id] = c.precisa));
+    });
+    return mapa;
+  }, [materias, avaliacoes]);
+
   const itemProps = (a) => ({
     avaliacao: a,
     materia: materiaPorId[a.materiaId],
+    precisa: precisaPorAvaliacao[a.id] ?? null,
     onAlternar: alternarAvaliacao,
     onAbrir: editarAvaliacao,
     onExcluir: excluirAvaliacao,
@@ -313,7 +534,7 @@ export default function FaculdadePage() {
       <EmptyState
         icon={AlertCircle}
         title="Não foi possível carregar"
-        description="Confira a conexão. Se o problema continuar, as tabelas materias, avaliacoes e anotacoes podem ainda não existir no Supabase."
+        description="Confira a conexão. Se o problema continuar, as tabelas da Faculdade podem ainda não existir no Supabase (rode o supabase/schema.sql)."
       />
     );
   } else if (carregando) {
@@ -329,6 +550,10 @@ export default function FaculdadePage() {
         materia={aberta}
         avaliacoes={avaliacoes.filter((a) => a.materiaId === aberta.id)}
         anotacoes={anotacoes.filter((n) => n.materiaId === aberta.id)}
+        faltas={faltas.filter((f) => f.materiaId === aberta.id)}
+        flashcards={flashcards.filter((c) => c.materiaId === aberta.id)}
+        onRegistrarFalta={() => registrarFalta(aberta)}
+        onExcluirFalta={excluirFalta}
         uid={user?.uid}
         secao={secao}
         notaId={notaId}
@@ -363,22 +588,41 @@ export default function FaculdadePage() {
         <StatRow
           items={[
             { label: 'Matérias ativas', value: ativas.length },
-            { label: 'Aulas hoje', value: aulasHoje.length, hint: aulasHoje.length ? `a partir das ${aulasHoje[0].inicio}` : 'dia livre' },
-            { label: 'Avaliações em 7 dias', value: proximos7.length, accent: proximos7.length > 0 },
-            { label: 'Próxima avaliação', value: proximaAvaliacao ? contagemRegressiva(proximaAvaliacao.data) : '—', hint: proximaAvaliacao?.titulo || 'nada marcado' },
+            {
+              label: 'Aulas hoje',
+              value: aulasHoje.length,
+              hint: aulasHoje.length ? `a partir das ${aulasHoje[0].inicio}` : 'dia livre',
+            },
+            {
+              label: 'Prazos em 7 dias',
+              value: proximos7.length + lembretesSemana.length,
+              accent: proximos7.length + lembretesSemana.length > 0,
+              hint: lembretesSemana.length ? `${proximos7.length} avaliações, ${lembretesSemana.length} lembretes` : undefined,
+            },
+            {
+              label: 'Próxima avaliação',
+              value: proximaAvaliacao ? contagemRegressiva(proximaAvaliacao.data) : '—',
+              hint: proximaAvaliacao?.titulo || 'nada marcado',
+            },
           ]}
         />
 
         <div className="mt-12 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <Segmented
-            layoutId="faculdade-aba"
-            value={aba}
-            onChange={(v) => setParam('aba', v === 'materias' ? null : v, true)}
-            options={ABAS.map((a) => ({ ...a, count: a.value === 'avaliacoes' ? pendentes.length : undefined }))}
-            className="w-full sm:w-auto"
-          />
+          {/* Quatro abas: no celular estreito a barra rola de lado */}
+          <div className="-mx-1 overflow-x-auto px-1 sm:mx-0 sm:overflow-visible sm:px-0">
+            <Segmented
+              layoutId="faculdade-aba"
+              value={aba}
+              onChange={(v) => setParam('aba', v === 'materias' ? null : v, true)}
+              options={ABAS.map((a) => ({
+                ...a,
+                count: a.value === 'avaliacoes' ? pendentes.length : undefined,
+              }))}
+              className="w-full min-w-max sm:w-auto"
+            />
+          </div>
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-            {aba === 'materias' && (
+            {(aba === 'materias' || aba === 'boletim') && (
               <>
                 {semestres.length > 0 && (
                   <Select aria-label="Semestre" value={semestre} onChange={(e) => setSemestre(e.target.value)} className="h-9 sm:h-9">
@@ -438,6 +682,27 @@ export default function FaculdadePage() {
             ) : (
               <EmptyState icon={BookMarked} title="Nenhuma matéria aqui" description="Troque o semestre ou mostre as arquivadas." />
             ))}
+
+          {aba === 'boletim' &&
+            (materiasVisiveis.length ? (
+              <Boletim materias={materiasVisiveis} avaliacoes={avaliacoes} faltas={faltas} onAbrir={abrir} />
+            ) : (
+              <EmptyState icon={Sigma} title="Nenhuma matéria aqui" description="Troque o semestre ou mostre as arquivadas." />
+            ))}
+
+          {aba === 'lembretes' && (
+            <Lembretes
+              lembretes={lembretes}
+              materiaPorId={materiaPorId}
+              avaliacaoPorId={avaliacaoPorId}
+              onNovo={novoLembrete}
+              onEditar={editarLembrete}
+              onAlternar={alternarLembrete}
+              onExcluir={excluirLembrete}
+            />
+          )}
+
+          {aba === 'estudo' && <Estudo materias={materias} flashcards={flashcards} sessoes={sessoes} uid={user?.uid} onAbrirMateria={abrir} />}
 
           {aba === 'grade' &&
             (aulas.length ? (
@@ -506,6 +771,11 @@ export default function FaculdadePage() {
       ]}
       actions={
         <div className="flex flex-wrap gap-2">
+          {podeCriarAvaliacao && aba === 'lembretes' && !aberta && (
+            <Button variant="outline" onClick={novoLembrete}>
+              <Bell /> Novo lembrete
+            </Button>
+          )}
           {podeCriarAvaliacao && (
             <Button variant="outline" onClick={() => novaAvaliacao(aberta?.id)}>
               <CalendarClock /> Nova avaliação
@@ -541,6 +811,7 @@ export default function FaculdadePage() {
             value={dialogoMateria.dados}
             erro={dialogoMateria.erro}
             semestres={semestres}
+            titulos={dialogoMateria.dados.id ? avaliacoes.filter((a) => a.materiaId === dialogoMateria.dados.id).map((a) => a.titulo) : []}
             onChange={(dados) => setDialogoMateria((d) => ({ ...d, dados, erro: null }))}
             onSubmit={salvarMateria}
           />
@@ -570,7 +841,97 @@ export default function FaculdadePage() {
             materias={materias.filter((m) => !m.arquivada || m.id === dialogoAvaliacao.dados.materiaId)}
             onChange={(dados) => setDialogoAvaliacao((d) => ({ ...d, dados }))}
             onSubmit={salvarAvaliacao}
+            oferecerLembrete={dialogoAvaliacao.modo === 'novo'}
           />
+        )}
+      </Dialog>
+      <Dialog
+        open={!!dialogoLembrete}
+        onClose={() => setDialogoLembrete(null)}
+        title={dialogoLembrete?.modo === 'editar' ? 'Editar lembrete' : 'Novo lembrete'}
+        size="lg"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDialogoLembrete(null)}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="lembrete-form">
+              {dialogoLembrete?.modo === 'editar' ? 'Salvar' : 'Criar lembrete'}
+            </Button>
+          </>
+        }
+      >
+        {dialogoLembrete && (
+          <LembreteForm
+            id="lembrete-form"
+            value={dialogoLembrete.dados}
+            materias={materias.filter((m) => !m.arquivada || m.id === dialogoLembrete.dados.materiaId)}
+            avaliacoes={avaliacoes}
+            onChange={(dados) => setDialogoLembrete((d) => ({ ...d, dados }))}
+            onSubmit={salvarLembrete}
+          />
+        )}
+      </Dialog>
+
+      <Dialog
+        open={!!dialogoFalta}
+        onClose={() => setDialogoFalta(null)}
+        title="Registrar falta"
+        description={dialogoFalta?.materia.nome}
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDialogoFalta(null)}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="falta-form">
+              Registrar
+            </Button>
+          </>
+        }
+      >
+        {dialogoFalta && (
+          <form id="falta-form" onSubmit={salvarFalta} className="grid gap-4 sm:grid-cols-2">
+            <TextField
+              label="Data"
+              type="date"
+              value={dialogoFalta.dados.data}
+              onChange={(e) =>
+                setDialogoFalta((d) => ({
+                  ...d,
+                  dados: { ...d.dados, data: e.target.value },
+                }))
+              }
+            />
+            <TextField
+              label="Quantidade"
+              type="number"
+              min="0.5"
+              step="0.5"
+              inputMode="decimal"
+              placeholder="1"
+              hint="Aulas ou horas, como a faculdade conta."
+              value={dialogoFalta.dados.quantidade}
+              onChange={(e) =>
+                setDialogoFalta((d) => ({
+                  ...d,
+                  dados: { ...d.dados, quantidade: e.target.value },
+                }))
+              }
+            />
+            <Field label="Observação" className="sm:col-span-2">
+              <Input
+                placeholder="Opcional"
+                value={dialogoFalta.dados.observacao}
+                onChange={(e) =>
+                  setDialogoFalta((d) => ({
+                    ...d,
+                    dados: { ...d.dados, observacao: e.target.value },
+                  }))
+                }
+              />
+            </Field>
+          </form>
         )}
       </Dialog>
     </ModuleFrame>

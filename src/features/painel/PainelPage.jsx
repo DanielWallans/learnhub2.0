@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import gsap from 'gsap';
 import { collection, doc, onSnapshot, query, where } from '@/lib/db';
-import { ArrowUpRight, Eye, EyeOff, Command, Clock, Star } from 'lucide-react';
+import { ArrowUpRight, Bell, Eye, EyeOff, Command, Clock, Star } from 'lucide-react';
 import { db } from '@/lib/db';
 import { cn } from '@/lib/utils';
 import { useStudent } from '@/context/StudentContext';
@@ -15,6 +15,7 @@ import CarreiraImg from '@/assets/modules/carreira.jpg';
 import TarefasImg from '@/assets/modules/tarefas.jpg';
 import ProjetosImg from '@/assets/modules/projetos.jpg';
 import FaculdadeImg from '@/assets/modules/faculdade.jpg';
+import { dataDe, horaDe, lembreteNosProximos, quandoLembrete } from '@/features/faculdade/lib/lembretes';
 import { aulasDaSemana, contagemRegressiva, corHex, diasAte, ordenarAvaliacoes, proximaAulaHoje } from '@/features/faculdade/lib/constants';
 import { amanhaIso, hojeIso } from '@/features/tarefas/lib/datas';
 import { categoria } from '@/features/tarefas/lib/constants';
@@ -90,6 +91,7 @@ const Dashboard = () => {
   const [projetos, setProjetos] = useState([]);
   const [materias, setMaterias] = useState([]);
   const [avaliacoes, setAvaliacoes] = useState([]);
+  const [lembretes, setLembretes] = useState([]);
   const [financas, setFinancas] = useState({ totalBalance: 0, totalSpending: 0, totalSaved: 0 });
   const [mostrarSaldo, toggleSaldo] = useMostrarValores();
 
@@ -128,6 +130,9 @@ const Dashboard = () => {
       ),
       onSnapshot(query(collection(db, COL.avaliacoes), where('userId', '==', uid)), (s) =>
         setAvaliacoes(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+      ),
+      onSnapshot(query(collection(db, COL.lembretes), where('userId', '==', uid)), (s) =>
+        setLembretes(s.docs.map((d) => ({ id: d.id, ...d.data() })))
       ),
       onSnapshot(doc(db, COL.financasResumo, uid), (s) => {
         const data = s.exists() ? s.data() : {};
@@ -195,12 +200,30 @@ const Dashboard = () => {
     .filter((a) => a.status === 'a_fazer' && a.data && diasAte(a.data) >= 0 && materiaPorId[a.materiaId])
     .sort(ordenarAvaliacoes);
   const avaliacoesSemana = avaliacoesPendentes.filter((a) => diasAte(a.data) <= 7).length;
+  // Próximos prazos: avaliações e lembretes dos próximos 7 dias, na ordem
+  const prazos = [
+    ...avaliacoesPendentes
+      .filter((a) => diasAte(a.data) <= 7)
+      .map((a) => ({ id: `a-${a.id}`, titulo: a.titulo, data: a.data, chave: `${a.data}T${a.hora || '99'}`, cor: materiaPorId[a.materiaId].cor, quando: contagemRegressiva(a.data) })),
+    ...lembretes
+      .filter((l) => lembreteNosProximos(l, 7))
+      .map((l) => ({
+        id: `l-${l.id}`,
+        titulo: l.titulo,
+        data: dataDe(l),
+        chave: `${dataDe(l)}T${horaDe(l) || '99'}`,
+        cor: materiaPorId[l.materiaId]?.cor,
+        quando: quandoLembrete(l),
+        lembrete: true,
+      })),
+  ].sort((a, b) => a.chave.localeCompare(b.chave));
 
   const resumo = [
     tarefasHoje.length > 0 && `${tarefasHoje.length} ${tarefasHoje.length === 1 ? 'tarefa' : 'tarefas'} para hoje`,
     lendo.length > 0 && `${lendo.length} ${lendo.length === 1 ? 'livro' : 'livros'} em andamento`,
     contagem[2] > 0 && `${contagem[2]} ${contagem[2] === 1 ? 'entrevista' : 'entrevistas'} no radar`,
     avaliacoesSemana > 0 && `${avaliacoesSemana} ${avaliacoesSemana === 1 ? 'avaliação' : 'avaliações'} na faculdade em 7 dias`,
+    prazos.length > avaliacoesSemana && `${prazos.length - avaliacoesSemana} ${prazos.length - avaliacoesSemana === 1 ? 'lembrete' : 'lembretes'} em 7 dias`,
     habilidades.length > 0 && `${mediaHabilidades}% de domínio médio nas habilidades`
   ].filter(Boolean);
 
@@ -354,7 +377,7 @@ const Dashboard = () => {
         </ModuleCard>
 
         <ModuleCard id="faculdade" to="/faculdade" index="07" title="Faculdade" image={FaculdadeImg} className="md:col-span-2 xl:col-span-4" i={7} onOpen={abrirModulo}>
-          {materias.length ? (
+          {materias.length || prazos.length ? (
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="min-w-0">
                 <p className="text-xs text-ink-400">{proximaAula ? 'Próxima aula hoje' : 'Aulas de hoje'}</p>
@@ -371,19 +394,24 @@ const Dashboard = () => {
                 )}
               </div>
               <div className="min-w-0">
-                <p className="text-xs text-ink-400">Próximas avaliações</p>
-                {avaliacoesPendentes.length ? (
+                <p className="text-xs text-ink-400">Próximos prazos · 7 dias</p>
+                {prazos.length ? (
                   <ul className="mt-1 flex flex-col gap-1.5">
-                    {avaliacoesPendentes.slice(0, 3).map((a) => (
-                      <li key={a.id} className="flex min-w-0 items-center gap-2 text-sm">
-                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: corHex(materiaPorId[a.materiaId].cor) }} />
-                        <span className="truncate text-ink-50">{a.titulo}</span>
-                        <span className={cn('ml-auto shrink-0 font-mono text-xs', diasAte(a.data) <= 3 ? 'text-lime' : 'text-ink-300')}>{contagemRegressiva(a.data)}</span>
+                    {prazos.slice(0, 4).map((p) => (
+                      <li key={p.id} className="flex min-w-0 items-center gap-2 text-sm">
+                        {p.lembrete ? (
+                          <Bell className="h-3 w-3 shrink-0 text-ink-400" />
+                        ) : (
+                          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: corHex(p.cor) }} />
+                        )}
+                        <span className="truncate text-ink-50">{p.titulo}</span>
+                        <span className={cn('ml-auto shrink-0 font-mono text-xs', diasAte(p.data) <= 3 ? 'text-lime' : 'text-ink-300')}>{p.quando}</span>
                       </li>
                     ))}
+                    {prazos.length > 4 && <li className="text-xs text-ink-500">e mais {prazos.length - 4}</li>}
                   </ul>
                 ) : (
-                  <p className="mt-1 text-sm text-ink-300">Nenhuma avaliação marcada.</p>
+                  <p className="mt-1 text-sm text-ink-300">Nada nos próximos 7 dias.</p>
                 )}
               </div>
             </div>

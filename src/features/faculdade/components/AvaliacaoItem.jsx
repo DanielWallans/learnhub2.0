@@ -2,10 +2,12 @@ import { motion } from 'motion/react';
 import { Check, Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { QuickDelete } from '@/components/ui/quick-delete';
+import { fmt } from '@/features/faculdade/lib/notas';
 import { contagemRegressiva, corHex, dataCurta, diasAte, numeroOuNulo, statusAvaliacao, tipoAvaliacao } from '@/features/faculdade/lib/constants';
 
 // Uma avaliação na lista: marcar entregue com um toque, abrir para editar, excluir no "x"
-export function AvaliacaoItem({ avaliacao, materia, mostrarMateria = true, onAlternar, onAbrir, onExcluir }) {
+// precisa: nota que falta tirar para chegar à média de aprovação (null quando não se aplica)
+export function AvaliacaoItem({ avaliacao, materia, mostrarMateria = true, precisa = null, onAlternar, onAbrir, onExcluir }) {
   const T = tipoAvaliacao(avaliacao.tipo);
   const feita = avaliacao.status !== 'a_fazer';
   const dias = diasAte(avaliacao.data);
@@ -29,7 +31,7 @@ export function AvaliacaoItem({ avaliacao, materia, mostrarMateria = true, onAlt
         title={feita ? 'Marcar como a fazer' : 'Marcar como entregue'}
         className={cn(
           "relative mt-0.5 flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md border-2 transition-colors before:absolute before:-inset-2.5 before:content-['']",
-          feita ? 'border-lime bg-lime text-ink-950' : 'border-ink-600 hover:border-ink-300'
+          feita ? 'border-lime bg-lime text-ink-950' : 'border-ink-600 hover:border-ink-300',
         )}
       >
         {feita && <Check className="h-3 w-3" strokeWidth={3.5} />}
@@ -70,10 +72,20 @@ export function AvaliacaoItem({ avaliacao, materia, mostrarMateria = true, onAlt
           </span>
         ) : (
           !feita && (
-            <span className={cn('font-mono text-xs', atrasada ? 'text-ink-50 underline decoration-ink-500 underline-offset-4' : urgente ? 'text-lime' : 'text-ink-400')}>
+            <span
+              className={cn(
+                'font-mono text-xs',
+                atrasada ? 'text-ink-50 underline decoration-ink-500 underline-offset-4' : urgente ? 'text-lime' : 'text-ink-400',
+              )}
+            >
               {contagemRegressiva(avaliacao.data)}
             </span>
           )
+        )}
+        {precisa !== null && precisa > 0 && avaliacao.status !== 'corrigida' && (
+          <span className="font-mono text-[11px] text-ink-500" title="Nota que falta para chegar à média de aprovação">
+            {precisa === Infinity ? 'média fora de alcance' : `precisa ${fmt(precisa, 1)}`}
+          </span>
         )}
         <QuickDelete onClick={() => onExcluir(avaliacao)} label="Excluir avaliação" />
       </div>

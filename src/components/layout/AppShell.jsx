@@ -10,6 +10,7 @@ import { Avatar } from "@/components/ui/primitives";
 import { Spinner } from "@/components/ui/spinner";
 import { NAV_ITEMS } from "@/components/layout/nav";
 import { CommandPalette } from "@/components/layout/CommandPalette";
+import { AvisosLembretes } from "@/features/faculdade/components/AvisosLembretes";
 import { ProfileDialog } from "@/features/conta/ProfileDialog";
 import { BugReportDialog } from "@/features/conta/BugReportDialog";
 
@@ -243,6 +244,8 @@ export function AppShell() {
 
       <MobileDock />
 
+      {/* Avisos do navegador dos lembretes da Faculdade (só quando ativados) */}
+      <AvisosLembretes />
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}

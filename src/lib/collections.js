@@ -15,5 +15,9 @@ export const COL = {
   materias: 'materias', // matérias da faculdade (horários, regras definidas pelo aluno)
   avaliacoes: 'avaliacoes', // provas, trabalhos e entregas de cada matéria
   anotacoes: 'anotacoes', // caderno: aulas e resumos de cada matéria
+  faltas: 'faltas', // faltas registradas em cada matéria
+  lembretes: 'lembretes', // lembretes com avisos escolhidos pelo estudante
+  flashcards: 'flashcards', // cartões de revisão espaçada por matéria
+  sessoesEstudo: 'sessoes_estudo', // sessões do Pomodoro
   bugReports: 'bug-reports', // relatórios enviados pelo app
 };
