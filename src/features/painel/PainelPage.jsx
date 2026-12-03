@@ -14,6 +14,8 @@ import HabilidadesImg from '@/assets/modules/habilidades.jpg';
 import CarreiraImg from '@/assets/modules/carreira.jpg';
 import TarefasImg from '@/assets/modules/tarefas.jpg';
 import ProjetosImg from '@/assets/modules/projetos.jpg';
+import FaculdadeImg from '@/assets/modules/faculdade.jpg';
+import { aulasDaSemana, contagemRegressiva, corHex, diasAte, ordenarAvaliacoes, proximaAulaHoje } from '@/features/faculdade/lib/constants';
 import { amanhaIso, hojeIso } from '@/features/tarefas/lib/datas';
 import { categoria } from '@/features/tarefas/lib/constants';
 import { ordenarProjetos, progresso as progressoProjeto, rotuloPrazo } from '@/features/projetos/lib/constants';
@@ -86,6 +88,8 @@ const Dashboard = () => {
   const [candidaturas, setCandidaturas] = useState([]);
   const [tarefas, setTarefas] = useState([]);
   const [projetos, setProjetos] = useState([]);
+  const [materias, setMaterias] = useState([]);
+  const [avaliacoes, setAvaliacoes] = useState([]);
   const [financas, setFinancas] = useState({ totalBalance: 0, totalSpending: 0, totalSaved: 0 });
   const [mostrarSaldo, toggleSaldo] = useMostrarValores();
 
@@ -97,6 +101,7 @@ const Dashboard = () => {
     import('@/features/carreira/CarreiraPage');
     import('@/features/tarefas/TarefasPage');
     import('@/features/projetos/ProjetosPage');
+    import('@/features/faculdade/FaculdadePage');
   }, []);
 
   useEffect(() => {
@@ -117,6 +122,12 @@ const Dashboard = () => {
       ),
       onSnapshot(query(collection(db, COL.candidaturas), where('userId', '==', uid)), (s) =>
         setCandidaturas(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+      ),
+      onSnapshot(query(collection(db, COL.materias), where('userId', '==', uid)), (s) =>
+        setMaterias(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+      ),
+      onSnapshot(query(collection(db, COL.avaliacoes), where('userId', '==', uid)), (s) =>
+        setAvaliacoes(s.docs.map((d) => ({ id: d.id, ...d.data() })))
       ),
       onSnapshot(doc(db, COL.financasResumo, uid), (s) => {
         const data = s.exists() ? s.data() : {};
@@ -177,10 +188,19 @@ const Dashboard = () => {
     .sort((a, b) => a.data.localeCompare(b.data) || (b.importante ? 1 : 0) - (a.importante ? 1 : 0) || (a.hora || '99').localeCompare(b.hora || '99'))
     .slice(0, 4);
 
+  // Faculdade: próxima aula de hoje e avaliações a fazer
+  const materiaPorId = Object.fromEntries(materias.map((m) => [m.id, m]));
+  const proximaAula = proximaAulaHoje(aulasDaSemana(materias));
+  const avaliacoesPendentes = avaliacoes
+    .filter((a) => a.status === 'a_fazer' && a.data && diasAte(a.data) >= 0 && materiaPorId[a.materiaId])
+    .sort(ordenarAvaliacoes);
+  const avaliacoesSemana = avaliacoesPendentes.filter((a) => diasAte(a.data) <= 7).length;
+
   const resumo = [
     tarefasHoje.length > 0 && `${tarefasHoje.length} ${tarefasHoje.length === 1 ? 'tarefa' : 'tarefas'} para hoje`,
     lendo.length > 0 && `${lendo.length} ${lendo.length === 1 ? 'livro' : 'livros'} em andamento`,
     contagem[2] > 0 && `${contagem[2]} ${contagem[2] === 1 ? 'entrevista' : 'entrevistas'} no radar`,
+    avaliacoesSemana > 0 && `${avaliacoesSemana} ${avaliacoesSemana === 1 ? 'avaliação' : 'avaliações'} na faculdade em 7 dias`,
     habilidades.length > 0 && `${mediaHabilidades}% de domínio médio nas habilidades`
   ].filter(Boolean);
 
@@ -331,6 +351,45 @@ const Dashboard = () => {
           <p className="mt-4 font-mono text-xs text-ink-400">
             {projetos.length} {projetos.length === 1 ? 'projeto' : 'projetos'} · {projetosAtivos.length} em andamento · {projetosConcluidos} concluídos
           </p>
+        </ModuleCard>
+
+        <ModuleCard id="faculdade" to="/faculdade" index="07" title="Faculdade" image={FaculdadeImg} className="md:col-span-2 xl:col-span-4" i={7} onOpen={abrirModulo}>
+          {materias.length ? (
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div className="min-w-0">
+                <p className="text-xs text-ink-400">{proximaAula ? 'Próxima aula hoje' : 'Aulas de hoje'}</p>
+                {proximaAula ? (
+                  <p className="mt-1 flex min-w-0 items-center gap-2 text-sm">
+                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: corHex(proximaAula.materia.cor) }} />
+                    <span className="truncate text-ink-50">{proximaAula.materia.nome}</span>
+                    <span className="shrink-0 font-mono text-xs text-ink-300">
+                      {proximaAula.inicio}–{proximaAula.fim}
+                    </span>
+                  </p>
+                ) : (
+                  <p className="mt-1 text-sm text-ink-300">Nenhuma aula pela frente hoje.</p>
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs text-ink-400">Próximas avaliações</p>
+                {avaliacoesPendentes.length ? (
+                  <ul className="mt-1 flex flex-col gap-1.5">
+                    {avaliacoesPendentes.slice(0, 3).map((a) => (
+                      <li key={a.id} className="flex min-w-0 items-center gap-2 text-sm">
+                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: corHex(materiaPorId[a.materiaId].cor) }} />
+                        <span className="truncate text-ink-50">{a.titulo}</span>
+                        <span className={cn('ml-auto shrink-0 font-mono text-xs', diasAte(a.data) <= 3 ? 'text-lime' : 'text-ink-300')}>{contagemRegressiva(a.data)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-sm text-ink-300">Nenhuma avaliação marcada.</p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-ink-300">Cadastre suas matérias, horários e provas do semestre.</p>
+          )}
         </ModuleCard>
       </div>
     </div>
