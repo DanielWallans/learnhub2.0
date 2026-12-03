@@ -222,7 +222,7 @@ const Dashboard = () => {
     tarefasHoje.length > 0 && `${tarefasHoje.length} ${tarefasHoje.length === 1 ? 'tarefa' : 'tarefas'} para hoje`,
     lendo.length > 0 && `${lendo.length} ${lendo.length === 1 ? 'livro' : 'livros'} em andamento`,
     contagem[2] > 0 && `${contagem[2]} ${contagem[2] === 1 ? 'entrevista' : 'entrevistas'} no radar`,
-    avaliacoesSemana > 0 && `${avaliacoesSemana} ${avaliacoesSemana === 1 ? 'avaliação' : 'avaliações'} na faculdade em 7 dias`,
+    avaliacoesSemana > 0 && `${avaliacoesSemana} ${avaliacoesSemana === 1 ? 'avaliação' : 'avaliações'} no Acadêmico em 7 dias`,
     prazos.length > avaliacoesSemana && `${prazos.length - avaliacoesSemana} ${prazos.length - avaliacoesSemana === 1 ? 'lembrete' : 'lembretes'} em 7 dias`,
     habilidades.length > 0 && `${mediaHabilidades}% de domínio médio nas habilidades`
   ].filter(Boolean);
@@ -376,7 +376,7 @@ const Dashboard = () => {
           </p>
         </ModuleCard>
 
-        <ModuleCard id="faculdade" to="/faculdade" index="07" title="Faculdade" image={FaculdadeImg} className="md:col-span-2 xl:col-span-4" i={7} onOpen={abrirModulo}>
+        <ModuleCard id="faculdade" to="/academico" index="07" title="Acadêmico" image={FaculdadeImg} className="md:col-span-2 xl:col-span-4" i={7} onOpen={abrirModulo}>
           {materias.length || prazos.length ? (
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="min-w-0">

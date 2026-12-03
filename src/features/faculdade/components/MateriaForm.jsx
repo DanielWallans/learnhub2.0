@@ -133,7 +133,7 @@ export function MateriaForm({ id, value, onChange, onSubmit, erro, semestres, ti
         step="0.1"
         inputMode="decimal"
         placeholder="Ex.: 7"
-        hint="Opcional. Você define a regra da sua faculdade."
+        hint="Opcional. Você define a regra da sua instituição."
         value={value.mediaAprovacao}
         onChange={set('mediaAprovacao')}
       />
@@ -144,7 +144,7 @@ export function MateriaForm({ id, value, onChange, onSubmit, erro, semestres, ti
         step="1"
         inputMode="numeric"
         placeholder="Ex.: 15"
-        hint="Opcional. Em aulas ou horas, como a faculdade conta."
+        hint="Opcional. Em aulas ou horas, como a instituição conta."
         value={value.limiteFaltas}
         onChange={set('limiteFaltas')}
       />

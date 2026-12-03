@@ -90,7 +90,7 @@ export function BookDetail({ livro, onProgresso, onCapitulo, onStatus, onAvaliar
           </Field>
         </div>
         {materias?.length > 0 && (
-          <Field label="Matéria da faculdade" hint="Opcional. Liga o livro a uma matéria." className="mt-3">
+          <Field label="Matéria do Acadêmico" hint="Opcional. Liga o livro a uma matéria." className="mt-3">
             <Select value={livro.materiaId || ''} onChange={(e) => onMateria(livro.id, e.target.value)}>
               <option value="">Nenhuma</option>
               {materias

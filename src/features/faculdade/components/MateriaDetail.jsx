@@ -267,7 +267,7 @@ export function MateriaDetail({
               )}
             </Section>
 
-            <Section title="Regras da matéria" icon={Scale} description="Você define conforme a sua faculdade.">
+            <Section title="Regras da matéria" icon={Scale} description="Você define conforme a sua instituição.">
               <dl className="flex flex-col gap-2 text-sm">
                 <div className="flex justify-between gap-3">
                   <dt className="text-ink-400">Média para aprovação</dt>

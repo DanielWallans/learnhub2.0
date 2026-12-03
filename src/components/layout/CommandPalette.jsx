@@ -41,7 +41,7 @@ export function CommandPalette({ open, onClose, onOpenProfile, onOpenBug, onLogo
         detail: m.arquivada ? "Arquivada" : m.professor,
         group: "Matérias",
         icon: BookMarked,
-        run: () => navigate(`/faculdade?materia=${m.id}`),
+        run: () => navigate(`/academico?materia=${m.id}`),
       }));
     const notas =
       q.length < 2
@@ -58,7 +58,7 @@ export function CommandPalette({ open, onClose, onOpenProfile, onOpenBug, onLogo
                 .join(" · "),
               group: "Anotações",
               icon: n.tipo === "resumo" ? BookOpenText : FileText,
-              run: () => navigate(`/faculdade?materia=${n.materiaId}&secao=caderno&nota=${n.id}`),
+              run: () => navigate(`/academico?materia=${n.materiaId}&secao=caderno&nota=${n.id}`),
             }));
     return [...all.filter((i) => normalizar(i.label).includes(q)), ...achadas, ...notas];
   }, [query, navigate, onOpenProfile, onOpenBug, onLogout, materias, anotacoes]);

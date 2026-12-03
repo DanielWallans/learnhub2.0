@@ -81,7 +81,8 @@ function App() {
                   <Route path="/carreira" element={<ModuloCarreira />} />
                   <Route path="/tarefas" element={<Tarefas />} />
                   <Route path="/projetos" element={<Projetos />} />
-                  <Route path="/faculdade" element={<Faculdade />} />
+                  <Route path="/academico" element={<Faculdade />} />
+                  <Route path="/faculdade" element={<Navigate to="/academico" replace />} />
                 </Route>
 
                 <Route path="/" element={<Navigate to="/home" replace />} />

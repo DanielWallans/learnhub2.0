@@ -244,7 +244,7 @@ export function AppShell() {
 
       <MobileDock />
 
-      {/* Avisos do navegador dos lembretes da Faculdade (só quando ativados) */}
+      {/* Avisos do navegador dos lembretes do Acadêmico (só quando ativados) */}
       <AvisosLembretes />
       <CommandPalette
         open={paletteOpen}
