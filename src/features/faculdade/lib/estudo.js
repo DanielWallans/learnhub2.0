@@ -95,3 +95,29 @@ export function minutosPorSemana(sessoes, semanas = 6, agora = new Date()) {
   });
   return inicios.map((inicio, i) => ({ inicio, minutos: totais[i] }));
 }
+
+/* ---------- Metas e sequência ---------- */
+
+// Dias seguidos com alguma sessão de estudo. Se hoje ainda não teve sessão, a sequência de ontem continua valendo.
+export function sequenciaDias(sessoes, hoje = hojeIso()) {
+  const dias = new Set(sessoes.filter((s) => s.inicio && Number(s.minutos) > 0).map((s) => dataLocal(s.inicio)));
+  const estudouHoje = dias.has(hoje);
+  let dia = estudouHoje ? hoje : somarDias(hoje, -1);
+  let atual = 0;
+  while (dias.has(dia)) {
+    atual += 1;
+    dia = somarDias(dia, -1);
+  }
+  // Maior sequência já feita
+  const ordenados = [...dias].sort();
+  let recorde = 0;
+  let corrida = 0;
+  ordenados.forEach((d, i) => {
+    corrida = i > 0 && somarDias(ordenados[i - 1], 1) === d ? corrida + 1 : 1;
+    recorde = Math.max(recorde, corrida);
+  });
+  return { atual, estudouHoje, recorde };
+}
+
+// Minutos de um item na semana atual (segunda a domingo)
+export const minutosNaSemana = (sessoes, materiaId, agora = new Date()) => minutosPorMateria(sessoes, inicioDaSemana(agora))[materiaId] || 0;

@@ -45,8 +45,45 @@ export const STATUS_AVALIACAO = [
 ];
 export const statusAvaliacao = (valor) => STATUS_AVALIACAO.find((s) => s.valor === valor) || STATUS_AVALIACAO[0];
 
+// Tipo de cada item: da faculdade ou estudado por conta própria (curso, livro, IA...).
+// Itens antigos sem tipo contam como faculdade.
+export const TIPOS_MATERIA = [
+  { valor: 'faculdade', nome: 'Faculdade' },
+  { valor: 'livre', nome: 'Por conta própria' },
+];
+export const ehLivre = (m) => m?.tipo === 'livre';
+
+export const FONTES = [
+  { valor: 'curso', nome: 'Curso online' },
+  { valor: 'ia', nome: 'Com IA' },
+  { valor: 'livro', nome: 'Livro' },
+  { valor: 'videos', nome: 'Vídeos' },
+  { valor: 'projeto', nome: 'Projeto prático' },
+  { valor: 'outro', nome: 'Outro' },
+];
+export const fonte = (valor) => FONTES.find((f) => f.valor === valor);
+
+// Etapas (aulas, módulos, capítulos, tópicos) de um estudo por conta própria
+export const novaEtapa = (titulo) => ({ id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, titulo, feita: false });
+export function progressoEtapas(m) {
+  const etapas = m?.etapas || [];
+  const feitas = etapas.filter((e) => e.feita).length;
+  return { total: etapas.length, feitas, fracao: etapas.length ? feitas / etapas.length : 0 };
+}
+// Uma etapa por linha; tira marcadores de lista ("-", "1.", "[ ]") que vêm de planos copiados de uma IA
+export const etapasDoTexto = (texto) =>
+  texto
+    .split('\n')
+    .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)]|\[[ xX]?\])\s*/, '').trim())
+    .filter(Boolean);
+
 // Formulários começam vazios: números ficam como texto vazio até o estudante digitar
 export const MATERIA_VAZIA = {
+  tipo: 'faculdade',
+  fonte: '',
+  link: '',
+  metaHorasSemana: '',
+  prazo: '',
   nome: '',
   professor: '',
   sala: '',
