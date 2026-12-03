@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, PartyPopper } from 'lucide-react';
+import { ArrowLeft, PartyPopper, Sparkles } from 'lucide-react';
+import { useCopiarPedido } from '@/features/faculdade/components/IA';
+import { pedidoExplicacao } from '@/features/faculdade/lib/ia';
 import { db, doc, updateDoc } from '@/lib/db';
 import { COL } from '@/lib/collections';
 import { cn } from '@/lib/utils';
@@ -13,6 +15,7 @@ import { RESPOSTAS, revisar, rotuloIntervalo } from '@/features/faculdade/lib/es
 // Cartão errado volta para o fim da fila desta sessão.
 export function Revisao({ cartoes, materiaPorId = {}, onFechar }) {
   const { toast } = useFeedback();
+  const copiarPedido = useCopiarPedido();
   const [fila, setFila] = useState(() => cartoes.map((c) => c.id));
   const [estados, setEstados] = useState(() => Object.fromEntries(cartoes.map((c) => [c.id, c])));
   const [virado, setVirado] = useState(false);
@@ -110,6 +113,17 @@ export function Revisao({ cartoes, materiaPorId = {}, onFechar }) {
                   </button>
                 ))}
               </div>
+            )}
+            {virado && (
+              <button
+                type="button"
+                onClick={() =>
+                  copiarPedido(pedidoExplicacao({ tema: materia?.nome, frente: atual.frente, verso: atual.verso }), 'Pedido de explicação copiado')
+                }
+                className="mx-auto mt-4 flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-ink-400 transition-colors hover:text-ink-50"
+              >
+                <Sparkles className="h-3.5 w-3.5" /> Não entendi: pedir explicação à IA
+              </button>
             )}
           </motion.div>
         </AnimatePresence>
