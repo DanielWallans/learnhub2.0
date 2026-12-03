@@ -28,10 +28,13 @@ import {
 import { Cover } from '@/features/leitura/components/BookCover';
 import { Stars } from '@/features/leitura/components/Stars';
 import { BookDetail } from '@/features/leitura/components/BookDetail';
+import { useColecao } from '@/features/faculdade/lib/useColecao';
 
 const Leitura = () => {
   const { user } = useStudent();
   const { toast, confirm } = useFeedback();
+  // Matérias da faculdade, para ligar um livro a uma delas
+  const { itens: materias } = useColecao(COL.materias, user?.uid);
 
   const [livros, setLivros] = useState([]);
   const [carregando, setCarregando] = useState(true);
@@ -389,7 +392,10 @@ const Leitura = () => {
     onApagarAnotacao: deletarAnotacao,
     onEditar: iniciarEdicao,
     onRemover: removerLivro,
-    onCapaEncontrada: salvarCapaEncontrada
+    onCapaEncontrada: salvarCapaEncontrada,
+    materias,
+    onMateria: (id, materiaId) =>
+      updateDoc(doc(db, COL.leitura, id), { materiaId }).catch(() => toast({ title: 'Não foi possível salvar', tone: 'error' }))
   };
 
   const setCampo = (campo) => (e) => setNovoLivro({ ...novoLivro, [campo]: e.target.value });

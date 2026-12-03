@@ -20,6 +20,7 @@ import { listaDaTarefa, tipoLista, tipoPeloNome } from '@/features/tarefas/lib/l
 import { TAREFA_VAZIA, categoria } from '@/features/tarefas/lib/constants';
 import { amanhaIso, dataPorExtenso, hojeIso, rotuloData } from '@/features/tarefas/lib/datas';
 import { interpretarTarefa } from '@/features/tarefas/lib/interpretar';
+import { useColecao } from '@/features/faculdade/lib/useColecao';
 import TarefasImg from '@/assets/modules/tarefas.jpg';
 
 const EXEMPLOS = ['amanhã estudar java às 19h', 'sexta entrevista 14h', 'hoje supermercado'];
@@ -55,6 +56,9 @@ function Grupo({ titulo, detalhe, tarefas, mostrarData, acoes }) {
 export default function TarefasPage() {
   const { user } = useStudent();
   const { toast } = useFeedback();
+  // Matérias da faculdade, para etiquetar tarefas
+  const { itens: materias } = useColecao(COL.materias, user?.uid);
+  const materiaPorId = useMemo(() => Object.fromEntries(materias.map((m) => [m.id, m])), [materias]);
   const [tarefas, setTarefas] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [texto, setTexto] = useState('');
@@ -167,6 +171,7 @@ export default function TarefasPage() {
       categoria: dados.categoria,
       importante: !!dados.importante,
       notas: dados.notas || '',
+      materiaId: dados.materiaId || '',
     };
     try {
       if (modo === 'nova') {
@@ -183,6 +188,7 @@ export default function TarefasPage() {
   };
 
   const acoes = {
+    materiaDe: (id) => materiaPorId[id],
     listaDe: (t) => {
       if (t.categoria !== 'Compras') return null;
       const lista = listaDaTarefa(t, listas);
@@ -435,7 +441,7 @@ export default function TarefasPage() {
         }
       >
         {dialogo && (
-          <TaskForm id="tarefa-form" value={dialogo.dados} onChange={(dados) => setDialogo({ ...dialogo, dados })} onSubmit={salvarDialogo} />
+          <TaskForm id="tarefa-form" value={dialogo.dados} onChange={(dados) => setDialogo({ ...dialogo, dados })} onSubmit={salvarDialogo} materias={materias} />
         )}
       </Dialog>
     </ModuleFrame>

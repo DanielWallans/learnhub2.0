@@ -4,9 +4,11 @@ import { cn } from '@/lib/utils';
 import { QuickDelete } from '@/components/ui/quick-delete';
 import { categoria } from '@/features/tarefas/lib/constants';
 import { hojeIso, rotuloData } from '@/features/tarefas/lib/datas';
+import { corHex } from '@/features/faculdade/lib/constants';
 
 // Uma tarefa da lista: marcar como feita, destacar, abrir para editar e excluir
-export function TaskItem({ tarefa, mostrarData, onToggle, onImportante, onEditar, onExcluir, listaDe, onAbrirLista }) {
+export function TaskItem({ tarefa, mostrarData, onToggle, onImportante, onEditar, onExcluir, listaDe, onAbrirLista, materiaDe }) {
+  const materia = tarefa.materiaId && materiaDe ? materiaDe(tarefa.materiaId) : null;
   // "Hoje supermercado" ganha um atalho para a lista do mercado
   const lista = !tarefa.concluida && listaDe ? listaDe(tarefa) : null;
   const faltam = lista ? (lista.itens || []).filter((i) => !i.feito).length : 0;
@@ -65,6 +67,12 @@ export function TaskItem({ tarefa, mostrarData, onToggle, onImportante, onEditar
           <span className="flex items-center gap-1">
             <Icone className="h-3 w-3" /> {cat.valor}
           </span>
+          {materia && (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: corHex(materia.cor) }} />
+              <span className="truncate">{materia.nome}</span>
+            </span>
+          )}
           {tarefa.notas && <FileText className="h-3 w-3" aria-label="Tem anotações" />}
         </p>
       </button>

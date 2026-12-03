@@ -9,7 +9,7 @@ import { Cover } from '@/features/leitura/components/BookCover';
 import { Stars } from '@/features/leitura/components/Stars';
 import { lojasParaLivro, nomeDaLoja } from '@/features/leitura/lib/busca';
 
-export function BookDetail({ livro, onProgresso, onCapitulo, onStatus, onAvaliar, onSalvarAnotacao, onApagarAnotacao, onEditar, onRemover, onCapaEncontrada }) {
+export function BookDetail({ livro, onProgresso, onCapitulo, onStatus, onAvaliar, onSalvarAnotacao, onApagarAnotacao, onEditar, onRemover, onCapaEncontrada, materias, onMateria }) {
   const [texto, setTexto] = useState('');
   const [capitulo, setCapitulo] = useState('');
   const [pagina, setPagina] = useState('');
@@ -89,6 +89,20 @@ export function BookDetail({ livro, onProgresso, onCapitulo, onStatus, onAvaliar
             </Select>
           </Field>
         </div>
+        {materias?.length > 0 && (
+          <Field label="Matéria da faculdade" hint="Opcional. Liga o livro a uma matéria." className="mt-3">
+            <Select value={livro.materiaId || ''} onChange={(e) => onMateria(livro.id, e.target.value)}>
+              <option value="">Nenhuma</option>
+              {materias
+                .filter((m) => !m.arquivada || m.id === livro.materiaId)
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nome}
+                  </option>
+                ))}
+            </Select>
+          </Field>
+        )}
       </div>
 
       {livro.descricao && (

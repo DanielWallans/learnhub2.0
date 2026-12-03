@@ -1,6 +1,6 @@
 import { Star } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Field, Input, Textarea, TextField } from '@/components/ui/field';
+import { Field, Input, Select, Textarea, TextField } from '@/components/ui/field';
 import { CATEGORIAS } from '@/features/tarefas/lib/constants';
 import { amanhaIso, hojeIso } from '@/features/tarefas/lib/datas';
 
@@ -11,7 +11,7 @@ const chip = (ativo) =>
   );
 
 // Formulário completo de uma tarefa (usado para criar com detalhes e para editar)
-export function TaskForm({ id, value, onChange, onSubmit }) {
+export function TaskForm({ id, value, onChange, onSubmit, materias }) {
   const set = (k) => (e) => onChange({ ...value, [k]: e.target.value });
   const atalhos = [
     { label: 'Hoje', data: hojeIso() },
@@ -62,6 +62,21 @@ export function TaskForm({ id, value, onChange, onSubmit }) {
         <span className="flex-1">Importante</span>
         <span className="text-xs text-ink-500">aparece primeiro na lista</span>
       </button>
+
+      {materias?.length > 0 && (
+        <Field label="Matéria" hint="Opcional. Etiqueta a tarefa com uma matéria da faculdade.">
+          <Select value={value.materiaId || ''} onChange={set('materiaId')}>
+            <option value="">Nenhuma</option>
+            {materias
+              .filter((m) => !m.arquivada || m.id === value.materiaId)
+              .map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.nome}
+                </option>
+              ))}
+          </Select>
+        </Field>
+      )}
 
       <Field label="Anotações" hint="Opcional">
         <Textarea rows={3} placeholder="Endereço, link, o que levar..." value={value.notas} onChange={set('notas')} />

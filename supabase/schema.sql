@@ -9,7 +9,8 @@ declare
   tabelas text[] := array[
     'alunos', 'usuarios', 'financas_resumo', 'leitura', 'financas_transacoes',
     'habilidades', 'candidaturas', 'carreira_metas', 'tarefas', 'listas', 'projetos',
-    'materias', 'avaliacoes', 'anotacoes'
+    'materias', 'avaliacoes', 'anotacoes', 'faltas',
+    'lembretes', 'flashcards', 'sessoes_estudo'
   ];
 begin
   foreach t in array tabelas loop
@@ -64,7 +65,8 @@ begin
   if p_table not in (
     'alunos', 'usuarios', 'financas_resumo', 'leitura', 'financas_transacoes',
     'habilidades', 'candidaturas', 'carreira_metas', 'tarefas', 'listas', 'projetos',
-    'materias', 'avaliacoes', 'anotacoes'
+    'materias', 'avaliacoes', 'anotacoes', 'faltas',
+    'lembretes', 'flashcards', 'sessoes_estudo'
   ) then
     raise exception 'tabela inválida: %', p_table;
   end if;
@@ -85,7 +87,8 @@ grant usage on schema public to authenticated, service_role;
 grant select, insert, update, delete on
   public.alunos, public.usuarios, public.financas_resumo, public.leitura, public.financas_transacoes,
   public.habilidades, public.candidaturas, public.carreira_metas, public.tarefas, public.listas, public.projetos,
-  public.materias, public.avaliacoes, public.anotacoes
+  public.materias, public.avaliacoes, public.anotacoes, public.faltas,
+  public.lembretes, public.flashcards, public.sessoes_estudo
   to authenticated, service_role;
 grant insert on public.bug_reports to authenticated;
 grant all on public.bug_reports to service_role;
