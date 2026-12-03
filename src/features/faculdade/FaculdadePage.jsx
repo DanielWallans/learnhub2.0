@@ -26,8 +26,10 @@ import {
   FALTA_VAZIA,
   MATERIA_VAZIA,
   STATUS_AVALIACAO,
+  TIPOS_MATERIA,
   aulasDaSemana,
   contagemRegressiva,
+  ehLivre,
   diasAte,
   hojeIso,
   horarioValido,
@@ -36,6 +38,7 @@ import {
   semestresDe,
 } from '@/features/faculdade/lib/constants';
 import { removerDepois } from '@/features/faculdade/lib/anexos';
+import { minutosNaSemana } from '@/features/faculdade/lib/estudo';
 import { calcularMedia, erroDaFormula, fmt, resumoFaltas } from '@/features/faculdade/lib/notas';
 import { Boletim } from '@/features/faculdade/components/Boletim';
 import { Lembretes } from '@/features/faculdade/components/Lembretes';
@@ -88,6 +91,7 @@ export default function FaculdadePage() {
   const [dialogoLembrete, setDialogoLembrete] = useState(null); // { modo, dados }
 
   const [semestre, setSemestre] = useState('todos');
+  const [filtroTipo, setFiltroTipo] = useState('todos'); // 'todos' | 'faculdade' | 'livre'
   const [verArquivadas, setVerArquivadas] = useState(false);
   const [filtroMateria, setFiltroMateria] = useState('todas');
   const [filtroStatus, setFiltroStatus] = useState('a_fazer');
@@ -139,8 +143,12 @@ export default function FaculdadePage() {
 
   const materiasVisiveis = materias
     .filter((m) => (verArquivadas ? true : !m.arquivada))
-    .filter((m) => semestre === 'todos' || (m.semestre || '').trim() === semestre)
+    .filter((m) => semestre === 'todos' || ehLivre(m) || (m.semestre || '').trim() === semestre)
+    .filter((m) => filtroTipo === 'todos' || (filtroTipo === 'livre') === ehLivre(m))
     .sort((a, b) => (a.arquivada ? 1 : 0) - (b.arquivada ? 1 : 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  // Boletim e CR só fazem sentido para a faculdade
+  const materiasBoletim = materiasVisiveis.filter((m) => !ehLivre(m));
+  const temLivre = materias.some(ehLivre);
 
   const proximaDe = (materiaId) => pendentes.filter((a) => a.materiaId === materiaId && a.data && diasAte(a.data) >= 0).sort(ordenarAvaliacoes)[0];
 
@@ -156,15 +164,27 @@ export default function FaculdadePage() {
       modo: 'novo',
       dados: {
         ...MATERIA_VAZIA,
+        tipo: filtroTipo === 'livre' ? 'livre' : 'faculdade',
         semestre: semestre !== 'todos' ? semestre : '',
       },
     });
+
+  // Etapas do estudo por conta própria (ficam dentro do próprio item)
+  const salvarEtapas = async (m, etapas) => {
+    try {
+      await updateDoc(doc(db, COL.materias, m.id), { etapas });
+    } catch {
+      toast({ title: 'Não foi possível salvar as etapas', tone: 'error' });
+    }
+  };
   const editarMateria = (m) =>
     setDialogoMateria({
       modo: 'editar',
       dados: {
         ...MATERIA_VAZIA,
         ...m,
+        tipo: m.tipo === 'livre' ? 'livre' : 'faculdade',
+        metaHorasSemana: m.metaHorasSemana ?? '',
         creditos: m.creditos ?? '',
         mediaAprovacao: m.mediaAprovacao ?? '',
         limiteFaltas: m.limiteFaltas ?? '',
@@ -197,6 +217,11 @@ export default function FaculdadePage() {
       return;
     }
     const campos = {
+      tipo: dados.tipo === 'livre' ? 'livre' : 'faculdade',
+      fonte: dados.fonte || '',
+      link: (dados.link || '').trim(),
+      metaHorasSemana: numeroOuNulo(dados.metaHorasSemana),
+      prazo: dados.prazo || '',
       nome,
       professor: dados.professor.trim(),
       sala: dados.sala.trim(),
@@ -221,7 +246,7 @@ export default function FaculdadePage() {
           userId: user.uid,
           createdAt: Date.now(),
         });
-        toast({ title: 'Matéria criada', description: nome, tone: 'success' });
+        toast({ title: campos.tipo === 'livre' ? 'Estudo criado' : 'Matéria criada', description: nome, tone: 'success' });
         setParam('materia', ref.id);
       } else {
         await updateDoc(doc(db, COL.materias, dados.id), campos);
@@ -562,6 +587,8 @@ export default function FaculdadePage() {
         anotacoes={anotacoes.filter((n) => n.materiaId === aberta.id)}
         faltas={faltas.filter((f) => f.materiaId === aberta.id)}
         flashcards={flashcards.filter((c) => c.materiaId === aberta.id)}
+        sessoes={sessoes}
+        onSalvarEtapas={salvarEtapas}
         onRegistrarFalta={() => registrarFalta(aberta)}
         onExcluirFalta={excluirFalta}
         uid={user?.uid}
@@ -583,11 +610,11 @@ export default function FaculdadePage() {
     conteudo = (
       <EmptyState
         icon={GraduationCap}
-        title="Nenhuma matéria ainda"
-        description="Cadastre as matérias do semestre com professor, sala e horários. A grade e as avaliações se organizam a partir delas."
+        title="Nada cadastrado ainda"
+        description="Cadastre as matérias da faculdade ou o que você estuda por conta própria, como um curso online, um livro ou um plano feito com IA."
         action={
           <Button onClick={novaMateria}>
-            <Plus /> Cadastrar a primeira matéria
+            <Plus /> Cadastrar o primeiro estudo
           </Button>
         }
       />
@@ -634,6 +661,16 @@ export default function FaculdadePage() {
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
             {(aba === 'materias' || aba === 'boletim') && (
               <>
+                {aba === 'materias' && temLivre && (
+                  <Select aria-label="Tipo" value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value)} className="h-9 sm:h-9">
+                    <option value="todos">Faculdade e por conta própria</option>
+                    {TIPOS_MATERIA.map((t) => (
+                      <option key={t.valor} value={t.valor}>
+                        {t.nome}
+                      </option>
+                    ))}
+                  </Select>
+                )}
                 {semestres.length > 0 && (
                   <Select aria-label="Semestre" value={semestre} onChange={(e) => setSemestre(e.target.value)} className="h-9 sm:h-9">
                     <option value="todos">Todos os semestres</option>
@@ -684,7 +721,7 @@ export default function FaculdadePage() {
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   <AnimatePresence initial={false}>
                     {materiasVisiveis.map((m) => (
-                      <MateriaCard key={m.id} materia={m} proxima={proximaDe(m.id)} onAbrir={abrir} />
+                      <MateriaCard key={m.id} materia={m} proxima={proximaDe(m.id)} minutosSemana={minutosNaSemana(sessoes, m.id)} onAbrir={abrir} />
                     ))}
                   </AnimatePresence>
                 </div>
@@ -694,10 +731,14 @@ export default function FaculdadePage() {
             ))}
 
           {aba === 'boletim' &&
-            (materiasVisiveis.length ? (
-              <Boletim materias={materiasVisiveis} avaliacoes={avaliacoes} faltas={faltas} onAbrir={abrir} />
+            (materiasBoletim.length ? (
+              <Boletim materias={materiasBoletim} avaliacoes={avaliacoes} faltas={faltas} onAbrir={abrir} />
             ) : (
-              <EmptyState icon={Sigma} title="Nenhuma matéria aqui" description="Troque o semestre ou mostre as arquivadas." />
+              <EmptyState
+                icon={Sigma}
+                title="Nenhuma matéria aqui"
+                description="O boletim mostra só as matérias da faculdade. Troque o semestre ou mostre as arquivadas."
+              />
             ))}
 
           {aba === 'lembretes' && (
@@ -772,7 +813,7 @@ export default function FaculdadePage() {
       index="07"
       image={FaculdadeImg}
       title="Acadêmico"
-      phrase="Matérias, grade horária, avaliações e o caderno de cada aula, do jeito que a sua instituição funciona."
+      phrase="Faculdade e estudos por conta própria: matérias, cursos, etapas, avaliações e o caderno de cada aula."
       cta="Abrir o Acadêmico"
       stats={[
         { label: 'Matérias ativas', value: ativas.length },
@@ -802,7 +843,15 @@ export default function FaculdadePage() {
       <Dialog
         open={!!dialogoMateria}
         onClose={() => setDialogoMateria(null)}
-        title={dialogoMateria?.modo === 'editar' ? 'Editar matéria' : 'Nova matéria'}
+        title={
+          dialogoMateria?.dados?.tipo === 'livre'
+            ? dialogoMateria?.modo === 'editar'
+              ? 'Editar estudo'
+              : 'Novo estudo'
+            : dialogoMateria?.modo === 'editar'
+              ? 'Editar matéria'
+              : 'Nova matéria'
+        }
         size="lg"
         footer={
           <>
@@ -810,7 +859,7 @@ export default function FaculdadePage() {
               Cancelar
             </Button>
             <Button type="submit" form="materia-form">
-              {dialogoMateria?.modo === 'editar' ? 'Salvar' : 'Criar matéria'}
+              {dialogoMateria?.modo === 'editar' ? 'Salvar' : dialogoMateria?.dados?.tipo === 'livre' ? 'Criar' : 'Criar matéria'}
             </Button>
           </>
         }

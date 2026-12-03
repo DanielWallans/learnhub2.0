@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select, TextField } from '@/components/ui/field';
 import { Segmented } from '@/components/ui/primitives';
-import { CORES, DIAS, HORARIO_VAZIO } from '@/features/faculdade/lib/constants';
+import { CORES, DIAS, FONTES, HORARIO_VAZIO, TIPOS_MATERIA } from '@/features/faculdade/lib/constants';
 import { erroDaFormula } from '@/features/faculdade/lib/notas';
 
 // Criar/editar matéria. Tudo começa em branco: o estudante decide cada valor.
@@ -17,29 +17,80 @@ export function MateriaForm({ id, value, onChange, onSubmit, erro, semestres, ti
       horarios: horarios.map((h, j) => (j === i ? { ...h, [campo]: v } : h)),
     });
 
+  const livre = value.tipo === 'livre';
+
   return (
     <form id={id} onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2">
+      <Field label="O que é" className="sm:col-span-2">
+        <Segmented
+          size="sm"
+          layoutId="materia-tipo"
+          value={livre ? 'livre' : 'faculdade'}
+          onChange={(tipo) => onChange({ ...value, tipo })}
+          options={TIPOS_MATERIA.map((t) => ({ value: t.valor, label: t.nome }))}
+          className="self-start"
+        />
+      </Field>
       <TextField
         className="sm:col-span-2"
-        label="Nome da matéria"
-        placeholder="Ex.: Cálculo I, Anatomia, Direito Civil..."
+        label={livre ? 'O que você está estudando' : 'Nome da matéria'}
+        placeholder={livre ? 'Ex.: Java, Inglês, Excel, Python com IA...' : 'Ex.: Cálculo I, Anatomia, Direito Civil...'}
         value={value.nome}
         onChange={set('nome')}
         autoFocus
         required
       />
-      <TextField label="Professor(a)" placeholder="Opcional" value={value.professor} onChange={set('professor')} />
-      <TextField label="Sala" placeholder="Opcional" value={value.sala} onChange={set('sala')} />
+      {livre ? (
+        <>
+          <Field label="Como você estuda" hint="Opcional">
+            <Select value={value.fonte || ''} onChange={set('fonte')}>
+              <option value="">Escolha</option>
+              {FONTES.map((f) => (
+                <option key={f.valor} value={f.valor}>
+                  {f.nome}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <TextField label="Link" type="url" placeholder="Opcional: curso, playlist, conversa..." value={value.link || ''} onChange={set('link')} />
+          <TextField
+            label="Meta por semana (horas)"
+            type="number"
+            min="0"
+            step="0.5"
+            inputMode="decimal"
+            placeholder="Opcional"
+            hint="Conta as sessões do Pomodoro."
+            value={value.metaHorasSemana ?? ''}
+            onChange={set('metaHorasSemana')}
+          />
+          <TextField label="Terminar até" type="date" hint="Opcional" value={value.prazo || ''} onChange={set('prazo')} />
+        </>
+      ) : (
+        <>
+          <TextField label="Professor(a)" placeholder="Opcional" value={value.professor} onChange={set('professor')} />
+          <TextField label="Sala" placeholder="Opcional" value={value.sala} onChange={set('sala')} />
 
-      <Field label="Semestre" hint="Use o formato que preferir. Serve para filtrar as matérias.">
-        <Input list="faculdade-semestres" placeholder="Ex.: 2026.1" value={value.semestre} onChange={set('semestre')} />
-        <datalist id="faculdade-semestres">
-          {semestres.map((s) => (
-            <option key={s} value={s} />
-          ))}
-        </datalist>
-      </Field>
-      <TextField label="Créditos" type="number" min="0" step="1" inputMode="numeric" placeholder="Ex.: 4" value={value.creditos} onChange={set('creditos')} />
+          <Field label="Semestre" hint="Use o formato que preferir. Serve para filtrar as matérias.">
+            <Input list="faculdade-semestres" placeholder="Ex.: 2026.1" value={value.semestre} onChange={set('semestre')} />
+            <datalist id="faculdade-semestres">
+              {semestres.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          </Field>
+          <TextField
+            label="Créditos"
+            type="number"
+            min="0"
+            step="1"
+            inputMode="numeric"
+            placeholder="Ex.: 4"
+            value={value.creditos}
+            onChange={set('creditos')}
+          />
+        </>
+      )}
 
       <Field label="Cor" className="sm:col-span-2">
         <div className="flex flex-wrap gap-2">
@@ -66,9 +117,11 @@ export function MateriaForm({ id, value, onChange, onSubmit, erro, semestres, ti
         </div>
       </Field>
 
-      <Field label="Horários das aulas" className="sm:col-span-2">
+      <Field label={livre ? 'Horários de estudo' : 'Horários das aulas'} hint={livre ? 'Opcional. Aparecem na Grade.' : undefined} className="sm:col-span-2">
         <div className="flex flex-col gap-2">
-          {horarios.length === 0 && <p className="text-xs text-ink-500">Nenhum horário. Adicione os dias e horas em que a matéria acontece.</p>}
+          {horarios.length === 0 && (
+            <p className="text-xs text-ink-500">{livre ? 'Nenhum horário fixo.' : 'Nenhum horário. Adicione os dias e horas em que a matéria acontece.'}</p>
+          )}
           {horarios.map((h, i) => (
             <div
               key={i}
@@ -126,61 +179,65 @@ export function MateriaForm({ id, value, onChange, onSubmit, erro, semestres, ti
         </div>
       </Field>
 
-      <TextField
-        label="Média para aprovação"
-        type="number"
-        min="0"
-        step="0.1"
-        inputMode="decimal"
-        placeholder="Ex.: 7"
-        hint="Opcional. Você define a regra da sua instituição."
-        value={value.mediaAprovacao}
-        onChange={set('mediaAprovacao')}
-      />
-      <TextField
-        label="Limite de faltas"
-        type="number"
-        min="0"
-        step="1"
-        inputMode="numeric"
-        placeholder="Ex.: 15"
-        hint="Opcional. Em aulas ou horas, como a instituição conta."
-        value={value.limiteFaltas}
-        onChange={set('limiteFaltas')}
-      />
-
-      <Field label="Como a média é calculada" className="sm:col-span-2">
-        <div className="flex flex-col gap-3">
-          <Segmented
-            size="sm"
-            layoutId="materia-modo-media"
-            value={value.modoMedia}
-            onChange={(modoMedia) => onChange({ ...value, modoMedia })}
-            options={[
-              { value: 'ponderada', label: 'Pelos pesos' },
-              { value: 'formula', label: 'Fórmula própria' },
-            ]}
-            className="self-start"
+      {!livre && (
+        <>
+          <TextField
+            label="Média para aprovação"
+            type="number"
+            min="0"
+            step="0.1"
+            inputMode="decimal"
+            placeholder="Ex.: 7"
+            hint="Opcional. Você define a regra da sua instituição."
+            value={value.mediaAprovacao}
+            onChange={set('mediaAprovacao')}
           />
-          {value.modoMedia === 'formula' ? (
-            <>
-              <Input
-                value={value.formulaMedia}
-                onChange={set('formulaMedia')}
-                placeholder="Ex.: (P1 + P2 * 2 + [Trabalho final]) / 4"
-                aria-label="Fórmula da média"
-                className="font-mono"
+          <TextField
+            label="Limite de faltas"
+            type="number"
+            min="0"
+            step="1"
+            inputMode="numeric"
+            placeholder="Ex.: 15"
+            hint="Opcional. Em aulas ou horas, como a instituição conta."
+            value={value.limiteFaltas}
+            onChange={set('limiteFaltas')}
+          />
+
+          <Field label="Como a média é calculada" className="sm:col-span-2">
+            <div className="flex flex-col gap-3">
+              <Segmented
+                size="sm"
+                layoutId="materia-modo-media"
+                value={value.modoMedia}
+                onChange={(modoMedia) => onChange({ ...value, modoMedia })}
+                options={[
+                  { value: 'ponderada', label: 'Pelos pesos' },
+                  { value: 'formula', label: 'Fórmula própria' },
+                ]}
+                className="self-start"
               />
-              <p className={erroFormula ? 'text-xs text-ink-50' : 'text-xs text-ink-500'}>
-                {erroFormula || 'Use o título das avaliações (entre colchetes quando tiver espaço), números e + − × ÷ com parênteses.'}
-                {!erroFormula && titulos.length > 0 && <span className="mt-1 block">Avaliações desta matéria: {titulos.join(', ')}</span>}
-              </p>
-            </>
-          ) : (
-            <p className="text-xs text-ink-500">Média ponderada pelo peso de cada avaliação. Avaliação sem peso conta como peso 1.</p>
-          )}
-        </div>
-      </Field>
+              {value.modoMedia === 'formula' ? (
+                <>
+                  <Input
+                    value={value.formulaMedia}
+                    onChange={set('formulaMedia')}
+                    placeholder="Ex.: (P1 + P2 * 2 + [Trabalho final]) / 4"
+                    aria-label="Fórmula da média"
+                    className="font-mono"
+                  />
+                  <p className={erroFormula ? 'text-xs text-ink-50' : 'text-xs text-ink-500'}>
+                    {erroFormula || 'Use o título das avaliações (entre colchetes quando tiver espaço), números e + − × ÷ com parênteses.'}
+                    {!erroFormula && titulos.length > 0 && <span className="mt-1 block">Avaliações desta matéria: {titulos.join(', ')}</span>}
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs text-ink-500">Média ponderada pelo peso de cada avaliação. Avaliação sem peso conta como peso 1.</p>
+              )}
+            </div>
+          </Field>
+        </>
+      )}
 
       {erro && <p className="text-sm text-ink-50 sm:col-span-2">{erro}</p>}
     </form>
