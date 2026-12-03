@@ -24,6 +24,7 @@ const Habilidades = lazy(() => import('@/features/habilidades/HabilidadesPage'))
 const ModuloCarreira = lazy(() => import('@/features/carreira/CarreiraPage'));
 const Tarefas = lazy(() => import('@/features/tarefas/TarefasPage'));
 const Projetos = lazy(() => import('@/features/projetos/ProjetosPage'));
+const Faculdade = lazy(() => import('@/features/faculdade/FaculdadePage'));
 
 // Quem abre o link de "esqueci a senha" vai para a tela de nova senha, em qualquer página que caia
 function RecuperacaoDeSenha() {
@@ -80,6 +81,7 @@ function App() {
                   <Route path="/carreira" element={<ModuloCarreira />} />
                   <Route path="/tarefas" element={<Tarefas />} />
                   <Route path="/projetos" element={<Projetos />} />
+                  <Route path="/faculdade" element={<Faculdade />} />
                 </Route>
 
                 <Route path="/" element={<Navigate to="/home" replace />} />

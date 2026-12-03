@@ -12,5 +12,7 @@ export const COL = {
   tarefas: 'tarefas', // tarefas do dia a dia
   listas: 'listas', // listas de compras (mercado, farmácia...)
   projetos: 'projetos', // projetos de qualquer área (etapas, diário, links, gastos)
+  materias: 'materias', // matérias da faculdade (horários, regras definidas pelo aluno)
+  avaliacoes: 'avaliacoes', // provas, trabalhos e entregas de cada matéria
   bugReports: 'bug-reports', // relatórios enviados pelo app
 };

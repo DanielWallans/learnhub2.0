@@ -8,7 +8,8 @@ declare
   t text;
   tabelas text[] := array[
     'alunos', 'usuarios', 'financas_resumo', 'leitura', 'financas_transacoes',
-    'habilidades', 'candidaturas', 'carreira_metas', 'tarefas', 'listas', 'projetos'
+    'habilidades', 'candidaturas', 'carreira_metas', 'tarefas', 'listas', 'projetos',
+    'materias', 'avaliacoes'
   ];
 begin
   foreach t in array tabelas loop
@@ -62,7 +63,8 @@ as $$
 begin
   if p_table not in (
     'alunos', 'usuarios', 'financas_resumo', 'leitura', 'financas_transacoes',
-    'habilidades', 'candidaturas', 'carreira_metas', 'tarefas', 'listas', 'projetos'
+    'habilidades', 'candidaturas', 'carreira_metas', 'tarefas', 'listas', 'projetos',
+    'materias', 'avaliacoes'
   ) then
     raise exception 'tabela inválida: %', p_table;
   end if;
@@ -82,7 +84,8 @@ grant execute on function public.merge_doc(text, text, jsonb) to authenticated;
 grant usage on schema public to authenticated, service_role;
 grant select, insert, update, delete on
   public.alunos, public.usuarios, public.financas_resumo, public.leitura, public.financas_transacoes,
-  public.habilidades, public.candidaturas, public.carreira_metas, public.tarefas, public.listas, public.projetos
+  public.habilidades, public.candidaturas, public.carreira_metas, public.tarefas, public.listas, public.projetos,
+  public.materias, public.avaliacoes
   to authenticated, service_role;
 grant insert on public.bug_reports to authenticated;
 grant all on public.bug_reports to service_role;

@@ -1,0 +1,194 @@
+import { useState } from 'react';
+import { AnimatePresence } from 'motion/react';
+import { Archive, ArchiveRestore, ArrowLeft, CalendarClock, Clock, MapPin, Pencil, Plus, Scale, Trash2, User } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { EmptyState, Section } from '@/components/ui/primitives';
+import { AvaliacaoItem } from '@/features/faculdade/components/AvaliacaoItem';
+import { contagemRegressiva, corHex, dia, horarioValido, numeroOuNulo, ordenarAvaliacoes, paraMinutos } from '@/features/faculdade/lib/constants';
+
+function Numero({ label, valor, detalhe, destaque }) {
+  return (
+    <div className="border-l border-ink-800 pl-4">
+      <p className="text-xs text-ink-400">{label}</p>
+      <p className={`mt-1.5 truncate font-mono text-xl tracking-tight tabular-nums sm:text-2xl ${destaque ? 'text-lime' : 'text-ink-50'}`}>{valor}</p>
+      {detalhe && <p className="mt-1 truncate text-xs text-ink-500">{detalhe}</p>}
+    </div>
+  );
+}
+
+export function MateriaDetail({ materia, avaliacoes, onVoltar, onEditar, onArquivar, onExcluir, onNovaAvaliacao, onAbrirAvaliacao, onAlternarAvaliacao, onExcluirAvaliacao }) {
+  const [verFeitas, setVerFeitas] = useState(false);
+  const cor = corHex(materia.cor);
+  const horarios = (materia.horarios || [])
+    .filter(horarioValido)
+    .sort((a, b) => a.diaSemana - b.diaSemana || paraMinutos(a.inicio) - paraMinutos(b.inicio));
+  const ordenadas = [...avaliacoes].sort(ordenarAvaliacoes);
+  const pendentes = ordenadas.filter((a) => a.status === 'a_fazer');
+  const feitas = ordenadas.filter((a) => a.status !== 'a_fazer');
+  const proxima = pendentes.find((a) => a.data) || null;
+  const minutosSemana = horarios.reduce((s, h) => s + paraMinutos(h.fim) - paraMinutos(h.inicio), 0);
+  const media = numeroOuNulo(materia.mediaAprovacao);
+  const limite = numeroOuNulo(materia.limiteFaltas);
+  const creditos = numeroOuNulo(materia.creditos);
+
+  const props = (a) => ({
+    avaliacao: a,
+    materia,
+    mostrarMateria: false,
+    onAlternar: onAlternarAvaliacao,
+    onAbrir: onAbrirAvaliacao,
+    onExcluir: onExcluirAvaliacao,
+  });
+
+  return (
+    <div>
+      <button onClick={onVoltar} className="-ml-1 flex items-center gap-1.5 rounded-md px-1 py-1 text-sm text-ink-400 transition-colors hover:text-ink-50">
+        <ArrowLeft className="h-4 w-4" /> Todas as matérias
+      </button>
+
+      <div className="mt-6 flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0 max-w-3xl">
+          <p className="flex flex-wrap items-center gap-2 text-sm text-ink-400">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: cor }} />
+            {materia.semestre || 'Sem semestre'}
+            {materia.arquivada && <span className="text-ink-300">· Arquivada</span>}
+          </p>
+          <h2 className="mt-2 text-3xl font-semibold tracking-[-0.035em] text-ink-50 sm:text-4xl">{materia.nome}</h2>
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-ink-300">
+            {materia.professor && (
+              <span className="flex items-center gap-1.5">
+                <User className="h-4 w-4 text-ink-500" /> {materia.professor}
+              </span>
+            )}
+            {materia.sala && (
+              <span className="flex items-center gap-1.5">
+                <MapPin className="h-4 w-4 text-ink-500" /> {materia.sala}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={onEditar}>
+            <Pencil /> Editar
+          </Button>
+          <Button variant="outline" size="sm" onClick={onArquivar}>
+            {materia.arquivada ? (
+              <>
+                <ArchiveRestore /> Desarquivar
+              </>
+            ) : (
+              <>
+                <Archive /> Arquivar
+              </>
+            )}
+          </Button>
+          <Button variant="danger" size="icon-sm" onClick={onExcluir} aria-label="Excluir matéria">
+            <Trash2 />
+          </Button>
+        </div>
+      </div>
+
+      <div className="mt-10 grid grid-cols-2 gap-y-6 sm:grid-cols-4">
+        <Numero label="A fazer" valor={pendentes.length} detalhe={`${feitas.length} entregues ou corrigidas`} />
+        <Numero
+          label="Próxima avaliação"
+          valor={proxima ? contagemRegressiva(proxima.data) : '—'}
+          detalhe={proxima ? proxima.titulo : 'nada marcado'}
+          destaque={!!proxima}
+        />
+        <Numero
+          label="Aulas por semana"
+          valor={horarios.length}
+          detalhe={minutosSemana ? `${Math.floor(minutosSemana / 60)}h${minutosSemana % 60 ? String(minutosSemana % 60).padStart(2, '0') : ''} em sala` : 'sem horários'}
+        />
+        <Numero label="Créditos" valor={creditos ?? '—'} detalhe={creditos === null ? 'não informado' : undefined} />
+      </div>
+
+      <div className="mt-12 grid gap-10 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <Section
+          title="Avaliações"
+          icon={CalendarClock}
+          action={
+            <Button size="sm" variant="outline" onClick={onNovaAvaliacao}>
+              <Plus /> Nova avaliação
+            </Button>
+          }
+        >
+          {avaliacoes.length === 0 ? (
+            <EmptyState className="py-4" title="Nenhuma avaliação" description="Cadastre as provas, trabalhos e entregas desta matéria para ver a contagem regressiva." />
+          ) : (
+            <>
+              {pendentes.length > 0 ? (
+                <ul>
+                  <AnimatePresence initial={false}>
+                    {pendentes.map((a) => (
+                      <AvaliacaoItem key={a.id} {...props(a)} />
+                    ))}
+                  </AnimatePresence>
+                </ul>
+              ) : (
+                <p className="py-2 text-sm text-ink-400">Nada a fazer nesta matéria.</p>
+              )}
+              {feitas.length > 0 && (
+                <div className="mt-4">
+                  <button onClick={() => setVerFeitas((v) => !v)} className="text-xs text-ink-400 transition-colors hover:text-ink-100">
+                    {verFeitas ? 'Esconder' : 'Mostrar'} entregues e corrigidas ({feitas.length})
+                  </button>
+                  {verFeitas && (
+                    <ul className="mt-2">
+                      <AnimatePresence initial={false}>
+                        {feitas.map((a) => (
+                          <AvaliacaoItem key={a.id} {...props(a)} />
+                        ))}
+                      </AnimatePresence>
+                    </ul>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </Section>
+
+        <div className="flex flex-col gap-10">
+          <Section title="Horários" icon={Clock}>
+            {horarios.length ? (
+              <ul className="flex flex-col gap-2">
+                {horarios.map((h, i) => (
+                  <li key={i} className="flex items-center justify-between gap-3 text-sm">
+                    <span className="text-ink-100">{dia(h.diaSemana)?.nome}</span>
+                    <span className="flex min-w-0 items-center gap-3 text-ink-400">
+                      {(h.local || materia.sala) && <span className="truncate text-xs">{h.local || materia.sala}</span>}
+                      <span className="shrink-0 font-mono text-ink-200">
+                        {h.inicio}–{h.fim}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-ink-400">
+                Nenhum horário.{' '}
+                <button onClick={onEditar} className="text-ink-100 underline decoration-ink-600 underline-offset-4 hover:decoration-ink-200">
+                  Adicionar
+                </button>
+              </p>
+            )}
+          </Section>
+
+          <Section title="Regras da matéria" icon={Scale} description="Você define conforme a sua faculdade.">
+            <dl className="flex flex-col gap-2 text-sm">
+              <div className="flex justify-between gap-3">
+                <dt className="text-ink-400">Média para aprovação</dt>
+                <dd className="font-mono text-ink-100">{media ?? 'não definida'}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-ink-400">Limite de faltas</dt>
+                <dd className="font-mono text-ink-100">{limite ?? 'não definido'}</dd>
+              </div>
+            </dl>
+          </Section>
+        </div>
+      </div>
+    </div>
+  );
+}
