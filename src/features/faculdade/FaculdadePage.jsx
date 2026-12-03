@@ -33,6 +33,7 @@ import {
   ordenarAvaliacoes,
   semestresDe,
 } from '@/features/faculdade/lib/constants';
+import { removerDepois } from '@/features/faculdade/lib/anexos';
 import FaculdadeImg from '@/assets/modules/faculdade.jpg';
 
 const ABAS = [
@@ -57,10 +58,12 @@ export default function FaculdadePage() {
   const agora = useAgora();
   const materiasCol = useColecao(COL.materias, user?.uid);
   const avaliacoesCol = useColecao(COL.avaliacoes, user?.uid);
+  const anotacoesCol = useColecao(COL.anotacoes, user?.uid);
+  const anotacoes = anotacoesCol.itens;
   const materias = materiasCol.itens;
   const avaliacoes = avaliacoesCol.itens;
-  const carregando = materiasCol.carregando || avaliacoesCol.carregando;
-  const erro = materiasCol.erro || avaliacoesCol.erro;
+  const carregando = materiasCol.carregando || avaliacoesCol.carregando || anotacoesCol.carregando;
+  const erro = materiasCol.erro || avaliacoesCol.erro || anotacoesCol.erro;
 
   const [semestre, setSemestre] = useState('todos');
   const [verArquivadas, setVerArquivadas] = useState(false);
@@ -73,11 +76,28 @@ export default function FaculdadePage() {
   const [params, setParams] = useSearchParams();
   const aba = ABAS.some((a) => a.value === params.get('aba')) ? params.get('aba') : 'materias';
   const abertaId = params.get('materia');
+  const notaId = params.get('nota');
+  const secao = notaId || params.get('secao') === 'caderno' ? 'caderno' : 'geral';
   const setParam = (chave, valor, replace = false) => {
     const p = new URLSearchParams(params);
     if (valor) p.set(chave, valor);
     else p.delete(chave);
     setParams(p, { replace });
+  };
+  const abrirNota = (id) => {
+    const p = new URLSearchParams(params);
+    p.set('secao', 'caderno');
+    if (id) p.set('nota', id);
+    else p.delete('nota');
+    setParams(p);
+    window.scrollTo({ top: 0 });
+  };
+  const mudarSecao = (s) => {
+    const p = new URLSearchParams(params);
+    p.delete('nota');
+    if (s === 'caderno') p.set('secao', s);
+    else p.delete('secao');
+    setParams(p, { replace: true });
   };
 
   const materiaPorId = useMemo(() => Object.fromEntries(materias.map((m) => [m.id, m])), [materias]);
@@ -173,10 +193,12 @@ export default function FaculdadePage() {
 
   const excluirMateria = async (m) => {
     const dela = avaliacoes.filter((a) => a.materiaId === m.id);
+    const notas = anotacoes.filter((n) => n.materiaId === m.id);
+    const partes = [dela.length && `${dela.length} ${dela.length === 1 ? 'avaliação' : 'avaliações'}`, notas.length && `${notas.length} ${notas.length === 1 ? 'anotação' : 'anotações'}`].filter(Boolean);
     const ok = await confirm({
       title: `Excluir "${m.nome}"?`,
-      description: dela.length
-        ? `As ${dela.length} avaliações desta matéria também serão excluídas. Se quiser só tirar da lista, use Arquivar.`
+      description: partes.length
+        ? `Também serão excluídas: ${partes.join(' e ')} desta matéria. Se quiser só tirar da lista, use Arquivar.`
         : 'Se quiser só tirar da lista, use Arquivar.',
       confirmLabel: 'Excluir',
       destructive: true,
@@ -184,19 +206,27 @@ export default function FaculdadePage() {
     if (!ok) return;
     try {
       const { id, ...dados } = m;
-      await Promise.all([deleteDoc(doc(db, COL.materias, id)), ...dela.map((a) => deleteDoc(doc(db, COL.avaliacoes, a.id)))]);
-      setParam('materia', null);
+      await Promise.all([
+        deleteDoc(doc(db, COL.materias, id)),
+        ...dela.map((a) => deleteDoc(doc(db, COL.avaliacoes, a.id))),
+        ...notas.map((n) => deleteDoc(doc(db, COL.anotacoes, n.id))),
+      ]);
+      const cancelar = removerDepois(notas.flatMap((n) => (n.anexos || []).map((a) => a.caminho)));
+      setParams(new URLSearchParams(), { replace: false });
       toast({
         title: 'Matéria excluída',
         description: m.nome,
         duration: 6000,
         action: {
           label: 'Desfazer',
-          onClick: () =>
-            Promise.all([
+          onClick: () => {
+            cancelar();
+            return Promise.all([
               setDoc(doc(db, COL.materias, id), dados),
               ...dela.map(({ id: aid, ...ad }) => setDoc(doc(db, COL.avaliacoes, aid), ad)),
-            ]),
+              ...notas.map(({ id: nid, ...nd }) => setDoc(doc(db, COL.anotacoes, nid), nd)),
+            ]);
+          },
         },
       });
     } catch {
@@ -283,7 +313,7 @@ export default function FaculdadePage() {
       <EmptyState
         icon={AlertCircle}
         title="Não foi possível carregar"
-        description="Confira a conexão. Se o problema continuar, as tabelas materias e avaliacoes podem ainda não existir no Supabase."
+        description="Confira a conexão. Se o problema continuar, as tabelas materias, avaliacoes e anotacoes podem ainda não existir no Supabase."
       />
     );
   } else if (carregando) {
@@ -298,7 +328,13 @@ export default function FaculdadePage() {
         key={aberta.id}
         materia={aberta}
         avaliacoes={avaliacoes.filter((a) => a.materiaId === aberta.id)}
-        onVoltar={() => setParam('materia', null)}
+        anotacoes={anotacoes.filter((n) => n.materiaId === aberta.id)}
+        uid={user?.uid}
+        secao={secao}
+        notaId={notaId}
+        onSecao={mudarSecao}
+        onAbrirNota={abrirNota}
+        onVoltar={() => setParams(new URLSearchParams())}
         onEditar={() => editarMateria(aberta)}
         onArquivar={() => arquivarMateria(aberta)}
         onExcluir={() => excluirMateria(aberta)}
@@ -461,7 +497,7 @@ export default function FaculdadePage() {
       index="07"
       image={FaculdadeImg}
       title="Faculdade"
-      phrase="Matérias, grade horária e avaliações do semestre, do jeito que a sua faculdade funciona."
+      phrase="Matérias, grade horária, avaliações e o caderno de cada aula, do jeito que a sua faculdade funciona."
       cta="Abrir a faculdade"
       stats={[
         { label: 'Matérias ativas', value: ativas.length },

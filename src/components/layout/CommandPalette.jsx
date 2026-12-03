@@ -2,16 +2,24 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { Bug, CornerDownLeft, LogOut, Search, ShoppingCart, UserRound } from "lucide-react";
+import { BookMarked, BookOpenText, Bug, CornerDownLeft, FileText, LogOut, Search, ShoppingCart, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "@/components/layout/nav";
+import { useStudent } from "@/context/StudentContext";
+import { COL } from "@/lib/collections";
+import { useColecao } from "@/features/faculdade/lib/useColecao";
+import { normalizar, textoPuro, trecho } from "@/features/faculdade/lib/texto";
 
-// Busca rápida (Ctrl/Cmd + K) para ir a qualquer módulo ou ação
+// Busca rápida (Ctrl/Cmd + K) para ir a qualquer módulo, ação, matéria ou anotação
 export function CommandPalette({ open, onClose, onOpenProfile, onOpenBug, onLogout }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef(null);
+  const { user } = useStudent();
+  // Só escuta as tabelas enquanto a busca está aberta
+  const { itens: anotacoes } = useColecao(COL.anotacoes, open ? user?.uid : null);
+  const { itens: materias } = useColecao(COL.materias, open ? user?.uid : null);
 
   const items = useMemo(() => {
     const all = [
@@ -21,9 +29,39 @@ export function CommandPalette({ open, onClose, onOpenProfile, onOpenBug, onLogo
       { id: "bug", label: "Reportar um problema", group: "Ações", icon: Bug, run: onOpenBug },
       { id: "sair", label: "Sair da conta", group: "Ações", icon: LogOut, run: onLogout },
     ];
-    const q = query.trim().toLowerCase();
-    return q ? all.filter((i) => i.label.toLowerCase().includes(q)) : all;
-  }, [query, navigate, onOpenProfile, onOpenBug, onLogout]);
+    const q = normalizar(query.trim());
+    if (!q) return all;
+    const nomeMateria = Object.fromEntries(materias.map((m) => [m.id, m.nome]));
+    const achadas = materias
+      .filter((m) => normalizar(m.nome).includes(q))
+      .slice(0, 5)
+      .map((m) => ({
+        id: `m-${m.id}`,
+        label: m.nome,
+        detail: m.arquivada ? "Arquivada" : m.professor,
+        group: "Matérias",
+        icon: BookMarked,
+        run: () => navigate(`/faculdade?materia=${m.id}`),
+      }));
+    const notas =
+      q.length < 2
+        ? []
+        : anotacoes
+            .filter((n) => nomeMateria[n.materiaId] && normalizar(`${n.titulo} ${textoPuro(n.conteudo)}`).includes(q))
+            .sort((a, b) => (b.atualizadoEm || 0) - (a.atualizadoEm || 0))
+            .slice(0, 8)
+            .map((n) => ({
+              id: `n-${n.id}`,
+              label: n.titulo || "Sem título",
+              detail: [nomeMateria[n.materiaId], normalizar(n.titulo || "").includes(q) ? "" : trecho(n.conteudo, query.trim(), 70)]
+                .filter(Boolean)
+                .join(" · "),
+              group: "Anotações",
+              icon: n.tipo === "resumo" ? BookOpenText : FileText,
+              run: () => navigate(`/faculdade?materia=${n.materiaId}&secao=caderno&nota=${n.id}`),
+            }));
+    return [...all.filter((i) => normalizar(i.label).includes(q)), ...achadas, ...notas];
+  }, [query, navigate, onOpenProfile, onOpenBug, onLogout, materias, anotacoes]);
 
   useEffect(() => {
     if (open) {
@@ -82,7 +120,7 @@ export function CommandPalette({ open, onClose, onOpenProfile, onOpenBug, onLogo
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={onKeyDown}
-                placeholder="Buscar módulo ou ação"
+                placeholder="Buscar módulo, matéria ou anotação"
                 className="h-12 flex-1 bg-transparent text-sm text-ink-50 placeholder:text-ink-500 focus:outline-none"
               />
               <kbd className="rounded border border-ink-700 px-1.5 py-0.5 font-mono text-[10px] text-ink-400">esc</kbd>
@@ -104,8 +142,11 @@ export function CommandPalette({ open, onClose, onOpenProfile, onOpenBug, onLogo
                         i === active ? "bg-ink-800 text-ink-50" : "text-ink-300"
                       )}
                     >
-                      <Icon className="h-4 w-4" />
-                      <span className="flex-1">{item.label}</span>
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{item.label}</span>
+                        {item.detail && <span className="block truncate text-xs text-ink-500">{item.detail}</span>}
+                      </span>
                       {i === active && <CornerDownLeft className="h-3.5 w-3.5 text-ink-500" />}
                     </button>
                   </li>

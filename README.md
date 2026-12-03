@@ -93,7 +93,7 @@ Ao entrar, a foto encolhe e vira o banner do topo do módulo. A animação é a 
 
 <b>Projetos</b>: quadro por status (ideia, planejando, em andamento, pausado, concluído) com arrastar e soltar, ou lista. Cada projeto tem área, prioridade, prazo e etiquetas, e as abas Etapas (checklist com prazo; cada etapa pode virar uma tarefa), Diário (o que foi feito e quantas horas), Links e Orçamento (previsto e gastos). Todo projeto começa sem etapas: quem cria cada uma é o próprio usuário.
 
-<b>Faculdade</b>: matérias do semestre com cor, professor, sala, créditos e horários; grade de segunda a sábado (quadro no computador, lista por dia no celular) com destaque da aula que está acontecendo; e avaliações (prova, trabalho, seminário, lista) com contagem regressiva, filtro por matéria e situação e marcação rápida de entregue. Nada vem pré-cadastrado: matérias, horários, média de aprovação e limite de faltas são sempre preenchidos pelo estudante, e o app só organiza e calcula em cima disso.
+<b>Faculdade</b>: matérias do semestre com cor, professor, sala, créditos e horários; grade de segunda a sábado (quadro no computador, lista por dia no celular) com destaque da aula que está acontecendo; e avaliações (prova, trabalho, seminário, lista) com contagem regressiva, filtro por matéria e situação e marcação rápida de entregue; e o <b>caderno</b> de cada matéria, com anotações de aula por data e resumos fixados no topo, editor com títulos, listas, negrito e destaque que salva sozinho, fotos do quadro e PDFs anexados (guardados num bucket privado do Supabase Storage) e busca pelo Ctrl/⌘ K. Nada vem pré-cadastrado: matérias, horários, média de aprovação e limite de faltas são sempre preenchidos pelo estudante, e o app só organiza e calcula em cima disso.
 
 ### 5. Escrever do jeito que se fala
 
@@ -178,7 +178,7 @@ src/
 │   ├── carreira/             #   Carreira (etapas, candidaturas, metas)
 │   ├── tarefas/              #   Tarefas (entrada por frase, semana, grupos por dia, listas de compras)
 │   ├── projetos/             #   Projetos (quadro, etapas, diário, links, orçamento)
-│   ├── faculdade/            #   Faculdade (matérias, grade horária, avaliações)
+│   ├── faculdade/            #   Faculdade (matérias, grade, avaliações, caderno)
 │   └── conta/                #   perfil e relatório de problemas
 │
 ├── lib/
@@ -264,6 +264,7 @@ erDiagram
     ALUNOS ||--o{ LISTAS : userId
     ALUNOS ||--o{ MATERIAS : userId
     MATERIAS ||--o{ AVALIACOES : materiaId
+    MATERIAS ||--o{ ANOTACOES : materiaId
 
     ALUNOS {
         string uid PK
@@ -368,7 +369,19 @@ erDiagram
         number nota
         number notaMaxima
     }
+    ANOTACOES {
+        string userId FK
+        string materiaId FK
+        string tipo
+        string titulo
+        string data
+        string conteudo
+        array anexos
+        number atualizadoEm
+    }
 ```
+
+Os anexos das anotações ficam no Storage, bucket privado `anexos`, em `<uid>/<id da anotação>/<arquivo>`; a anotação guarda só nome, caminho, tipo e tamanho, e o app gera links temporários para abrir.
 
 ### Capa automática dos livros
 
