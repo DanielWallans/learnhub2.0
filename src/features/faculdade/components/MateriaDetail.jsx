@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { Archive, ArchiveRestore, ArrowLeft, CalendarClock, Clock, MapPin, Pencil, Plus, Scale, Trash2, User } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, CalendarClock, Clock, LayoutDashboard, MapPin, NotebookPen, Pencil, Plus, Scale, Trash2, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { EmptyState, Section } from '@/components/ui/primitives';
+import { EmptyState, Section, Segmented } from '@/components/ui/primitives';
+import { Caderno } from '@/features/faculdade/components/Caderno';
 import { AvaliacaoItem } from '@/features/faculdade/components/AvaliacaoItem';
 import { contagemRegressiva, corHex, dia, horarioValido, numeroOuNulo, ordenarAvaliacoes, paraMinutos } from '@/features/faculdade/lib/constants';
 
@@ -16,8 +17,30 @@ function Numero({ label, valor, detalhe, destaque }) {
   );
 }
 
-export function MateriaDetail({ materia, avaliacoes, onVoltar, onEditar, onArquivar, onExcluir, onNovaAvaliacao, onAbrirAvaliacao, onAlternarAvaliacao, onExcluirAvaliacao }) {
+export function MateriaDetail({
+  materia,
+  avaliacoes,
+  anotacoes,
+  uid,
+  secao,
+  notaId,
+  onSecao,
+  onAbrirNota,
+  onVoltar,
+  onEditar,
+  onArquivar,
+  onExcluir,
+  onNovaAvaliacao,
+  onAbrirAvaliacao,
+  onAlternarAvaliacao,
+  onExcluirAvaliacao,
+}) {
   const [verFeitas, setVerFeitas] = useState(false);
+
+  // Anotação aberta ocupa a tela toda
+  if (notaId) {
+    return <Caderno materia={materia} anotacoes={anotacoes} uid={uid} notaId={notaId} onAbrirNota={onAbrirNota} />;
+  }
   const cor = corHex(materia.cor);
   const horarios = (materia.horarios || [])
     .filter(horarioValido)
@@ -104,7 +127,23 @@ export function MateriaDetail({ materia, avaliacoes, onVoltar, onEditar, onArqui
         <Numero label="Créditos" valor={creditos ?? '—'} detalhe={creditos === null ? 'não informado' : undefined} />
       </div>
 
-      <div className="mt-12 grid gap-10 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <Segmented
+        layoutId="materia-secao"
+        value={secao}
+        onChange={onSecao}
+        options={[
+          { value: 'geral', label: 'Visão geral', icon: LayoutDashboard },
+          { value: 'caderno', label: 'Caderno', icon: NotebookPen, count: anotacoes.length },
+        ]}
+        className="mt-12 w-full sm:w-auto"
+      />
+
+      {secao === 'caderno' ? (
+        <div className="mt-8">
+          <Caderno materia={materia} anotacoes={anotacoes} uid={uid} notaId={null} onAbrirNota={onAbrirNota} />
+        </div>
+      ) : (
+      <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Section
           title="Avaliações"
           icon={CalendarClock}
@@ -189,6 +228,7 @@ export function MateriaDetail({ materia, avaliacoes, onVoltar, onEditar, onArqui
           </Section>
         </div>
       </div>
+      )}
     </div>
   );
 }

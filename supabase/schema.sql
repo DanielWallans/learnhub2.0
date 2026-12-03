@@ -9,7 +9,7 @@ declare
   tabelas text[] := array[
     'alunos', 'usuarios', 'financas_resumo', 'leitura', 'financas_transacoes',
     'habilidades', 'candidaturas', 'carreira_metas', 'tarefas', 'listas', 'projetos',
-    'materias', 'avaliacoes'
+    'materias', 'avaliacoes', 'anotacoes'
   ];
 begin
   foreach t in array tabelas loop
@@ -64,7 +64,7 @@ begin
   if p_table not in (
     'alunos', 'usuarios', 'financas_resumo', 'leitura', 'financas_transacoes',
     'habilidades', 'candidaturas', 'carreira_metas', 'tarefas', 'listas', 'projetos',
-    'materias', 'avaliacoes'
+    'materias', 'avaliacoes', 'anotacoes'
   ) then
     raise exception 'tabela inválida: %', p_table;
   end if;
@@ -85,7 +85,21 @@ grant usage on schema public to authenticated, service_role;
 grant select, insert, update, delete on
   public.alunos, public.usuarios, public.financas_resumo, public.leitura, public.financas_transacoes,
   public.habilidades, public.candidaturas, public.carreira_metas, public.tarefas, public.listas, public.projetos,
-  public.materias, public.avaliacoes
+  public.materias, public.avaliacoes, public.anotacoes
   to authenticated, service_role;
 grant insert on public.bug_reports to authenticated;
 grant all on public.bug_reports to service_role;
+
+-- Anexos das anotações (fotos do quadro, PDFs): bucket privado no Storage.
+-- Cada arquivo fica em <uid>/<id da anotação>/<arquivo> e cada pessoa só acessa a própria pasta.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('anexos', 'anexos', false, 20971520, array['image/*', 'application/pdf'])
+on conflict (id) do update set
+  public = false,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "anexos: dono" on storage.objects;
+create policy "anexos: dono" on storage.objects for all to authenticated
+  using (bucket_id = 'anexos' and (storage.foldername(name))[1] = auth.uid()::text)
+  with check (bucket_id = 'anexos' and (storage.foldername(name))[1] = auth.uid()::text);
