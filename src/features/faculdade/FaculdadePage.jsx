@@ -421,7 +421,11 @@ export default function FaculdadePage() {
         });
       } else {
         await updateDoc(doc(db, COL.avaliacoes, dados.id), campos);
-        toast({ title: 'Avaliação atualizada', tone: 'success' });
+        // Lembretes ligados acompanham a nova data e hora da avaliação
+        const novaDataHora = juntarDataHora(campos.data, campos.hora);
+        const ligados = lembretes.filter((l) => l.avaliacaoId === dados.id && !l.concluido && novaDataHora && l.dataHora !== novaDataHora);
+        await Promise.all(ligados.map((l) => updateDoc(doc(db, COL.lembretes, l.id), { dataHora: novaDataHora })));
+        toast({ title: 'Avaliação atualizada', description: ligados.length ? 'Lembrete atualizado para a nova data' : undefined, tone: 'success' });
       }
       setDialogoAvaliacao(null);
     } catch {
@@ -484,14 +488,20 @@ export default function FaculdadePage() {
 
   const excluirAvaliacao = async (a) => {
     const { id, ...dados } = a;
+    // Lembretes ligados a esta avaliação vão junto (e voltam no Desfazer)
+    const ligados = lembretes.filter((l) => l.avaliacaoId === id);
     try {
       await deleteDoc(doc(db, COL.avaliacoes, id));
+      await Promise.all(ligados.map((l) => deleteDoc(doc(db, COL.lembretes, l.id))));
       toast({
         title: 'Avaliação excluída',
-        description: a.titulo,
+        description: ligados.length ? `${a.titulo} e ${ligados.length === 1 ? '1 lembrete' : `${ligados.length} lembretes`}` : a.titulo,
         action: {
           label: 'Desfazer',
-          onClick: () => setDoc(doc(db, COL.avaliacoes, id), dados),
+          onClick: () => {
+            setDoc(doc(db, COL.avaliacoes, id), dados);
+            ligados.forEach(({ id: lid, ...l }) => setDoc(doc(db, COL.lembretes, lid), l));
+          },
         },
       });
     } catch {

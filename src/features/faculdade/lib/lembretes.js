@@ -103,11 +103,13 @@ export function marcarAvisado(chave) {
   localStorage.setItem(CHAVE_AVISADOS, JSON.stringify([...lista, chave].slice(-400)));
 }
 
-// Avisos que já deveriam ter saído (até 6 horas de atraso, para não acumular avisos velhos)
+// Avisos que já deveriam ter saído: valem até o fim do próprio dia (ou 6 horas, o que for maior),
+// assim quem abre o app à tarde ainda recebe o aviso das 8h, sem acumular avisos velhos
 export function avisosPendentes(lembretes, agora = new Date()) {
   const janela = 6 * 60 * 60 * 1000;
+  const mesmoDia = (a, b) => a.toDateString() === b.toDateString();
   return lembretes
     .filter((l) => !l.concluido)
     .flatMap((l) => momentosDeAviso(l).map((m) => ({ ...m, lembrete: l })))
-    .filter((m) => agora >= m.quando && agora - m.quando < janela && !jaAvisado(m.chave));
+    .filter((m) => agora >= m.quando && (agora - m.quando < janela || mesmoDia(agora, m.quando)) && !jaAvisado(m.chave));
 }

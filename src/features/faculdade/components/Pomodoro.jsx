@@ -35,13 +35,20 @@ export function Pomodoro({ materias, uid }) {
   const [agora, setAgora] = useState(Date.now());
   const processado = useRef('');
 
+  const salvar = (chave, valor) => {
+    try {
+      localStorage.setItem(chave, JSON.stringify(valor));
+    } catch {
+      // Navegação privada ou armazenamento cheio: o cronômetro segue só nesta tela
+    }
+  };
   const setP = (novo) => {
     setPState(novo);
-    localStorage.setItem(CHAVE, JSON.stringify(novo));
+    salvar(CHAVE, novo);
   };
   const setTempos = (novo) => {
     setTemposState(novo);
-    localStorage.setItem(CHAVE_TEMPOS, JSON.stringify(novo));
+    salvar(CHAVE_TEMPOS, novo);
   };
   // Campo vazio usa a sugestão mostrada no próprio campo
   const minFoco = numeroOuNulo(tempos.foco) || SUGESTAO.foco;
@@ -56,6 +63,16 @@ export function Pomodoro({ materias, uid }) {
     const id = setInterval(() => setAgora(Date.now()), 1000);
     return () => clearInterval(id);
   }, [rodando]);
+
+  // Tempo restante no título da aba: dá para acompanhar de outra aba, mesmo sem avisos ativos
+  useEffect(() => {
+    if (!p.fase) return undefined;
+    const original = document.title;
+    document.title = `${mmss(restante)} · ${p.fase === 'pausa' ? 'Pausa' : 'Foco'}`;
+    return () => {
+      document.title = original;
+    };
+  }, [p.fase, restante]);
 
   const registrar = async (minutos, estado) => {
     if (minutos < 1) return;

@@ -34,7 +34,9 @@ export function Revisao({ cartoes, materiaPorId = {}, onFechar }) {
   useEffect(() => {
     const aoTeclar = (e) => {
       if (e.target.closest('input, textarea, select')) return;
-      if (e.key === ' ' || e.key === 'Enter') {
+      // Espaço/Enter num botão focado (Encerrar, respostas) mantém o clique normal do botão
+      const noBotao = e.target.closest('button, a') && !e.target.closest('[data-cartao]');
+      if ((e.key === ' ' || e.key === 'Enter') && !noBotao) {
         e.preventDefault();
         setVirado(true);
       } else if (virado && ['1', '2', '3', '4'].includes(e.key)) {
@@ -72,6 +74,7 @@ export function Revisao({ cartoes, materiaPorId = {}, onFechar }) {
           >
             <button
               type="button"
+              data-cartao
               onClick={() => setVirado(true)}
               className="flex min-h-[240px] w-full flex-col rounded-2xl border border-ink-700 bg-ink-900 p-6 text-left sm:p-8"
             >
