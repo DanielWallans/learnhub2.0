@@ -64,7 +64,7 @@ export function TaskForm({ id, value, onChange, onSubmit, materias }) {
       </button>
 
       {materias?.length > 0 && (
-        <Field label="Matéria" hint="Opcional. Etiqueta a tarefa com uma matéria da faculdade.">
+        <Field label="Matéria" hint="Opcional. Etiqueta a tarefa com uma matéria do Acadêmico.">
           <Select value={value.materiaId || ''} onChange={set('materiaId')}>
             <option value="">Nenhuma</option>
             {materias

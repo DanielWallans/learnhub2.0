@@ -10,7 +10,7 @@ export const NAV_ITEMS = [
   { to: "/habilidades", label: "Habilidades", curto: "Skills", icon: Target },
   { to: "/carreira", label: "Carreira", icon: Briefcase },
   { to: "/projetos", label: "Projetos", icon: FolderKanban },
-  { to: "/faculdade", label: "Faculdade", curto: "Facul", icon: GraduationCap },
+  { to: "/academico", label: "Acadêmico", curto: "Acad.", icon: GraduationCap },
 ];
 
 // Quantidade de módulos (todos os itens menos o Painel), usada no contador "01 / 05"

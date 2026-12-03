@@ -544,7 +544,7 @@ export default function FaculdadePage() {
       <EmptyState
         icon={AlertCircle}
         title="Não foi possível carregar"
-        description="Confira a conexão. Se o problema continuar, as tabelas da Faculdade podem ainda não existir no Supabase (rode o supabase/schema.sql)."
+        description="Confira a conexão. Se o problema continuar, as tabelas do Acadêmico podem ainda não existir no Supabase (rode o supabase/schema.sql)."
       />
     );
   } else if (carregando) {
@@ -771,9 +771,9 @@ export default function FaculdadePage() {
       id="faculdade"
       index="07"
       image={FaculdadeImg}
-      title="Faculdade"
-      phrase="Matérias, grade horária, avaliações e o caderno de cada aula, do jeito que a sua faculdade funciona."
-      cta="Abrir a faculdade"
+      title="Acadêmico"
+      phrase="Matérias, grade horária, avaliações e o caderno de cada aula, do jeito que a sua instituição funciona."
+      cta="Abrir o Acadêmico"
       stats={[
         { label: 'Matérias ativas', value: ativas.length },
         { label: 'Aulas na semana', value: aulas.length },
@@ -920,7 +920,7 @@ export default function FaculdadePage() {
               step="0.5"
               inputMode="decimal"
               placeholder="1"
-              hint="Aulas ou horas, como a faculdade conta."
+              hint="Aulas ou horas, como a instituição conta."
               value={dialogoFalta.dados.quantidade}
               onChange={(e) =>
                 setDialogoFalta((d) => ({
